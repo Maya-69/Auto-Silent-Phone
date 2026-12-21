@@ -155,4 +155,13 @@ class ZoneStateMachine {
             nextState to ZoneDecision.NoOp
         }
     }
+
+    /**
+     * Clears a room's manual-override pause when transitioning directly into a different room
+     * without briefly restoring the pre-building sound mode between rooms.
+     */
+    fun clearPausedZone(state: ZoneEngineState, zoneKey: String): ZoneEngineState {
+        if (zoneKey !in state.pausedZoneKeys) return state
+        return state.copy(pausedZoneKeys = state.pausedZoneKeys - zoneKey)
+    }
 }

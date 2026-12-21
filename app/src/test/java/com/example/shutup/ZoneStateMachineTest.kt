@@ -116,4 +116,41 @@ class ZoneStateMachineTest {
         assertTrue(decision is ZoneDecision.ApplyMode)
         assertEquals(QuietMode.RING, (decision as ZoneDecision.ApplyMode).mode)
     }
+
+    @Test
+    fun roomTransitionClearsPauseWithoutLosingPreEntrySnapshot() {
+        val (inRoomA, _) = machine.onZoneConfirmedEnter(
+            state = ZoneEngineState(),
+            zoneKey = "room_1",
+            zoneName = "Lab 101",
+            targetMode = QuietMode.SILENT,
+            currentSoundState = normalSound
+        )
+        val (pausedA, _) = machine.onUserManualModeChange(inRoomA)
+        assertTrue("room_1" in pausedA.pausedZoneKeys)
+
+        val cleared = machine.clearPausedZone(pausedA, "room_1")
+        assertFalse("room_1" in cleared.pausedZoneKeys)
+
+        val (inRoomB, enterB) = machine.onZoneConfirmedEnter(
+            state = cleared,
+            zoneKey = "room_2",
+            zoneName = "Library",
+            targetMode = QuietMode.DND,
+            currentSoundState = SoundStateSnapshot(ringerMode = 2, interruptionFilter = 1)
+        )
+        assertTrue(enterB is ZoneDecision.ApplyMode)
+        assertEquals(normalSound, inRoomB.previousSoundState)
+
+        // Returning directly to room_1 later applies automation again
+        val (_, reenterA) = machine.onZoneConfirmedEnter(
+            state = inRoomB,
+            zoneKey = "room_1",
+            zoneName = "Lab 101",
+            targetMode = QuietMode.SILENT,
+            currentSoundState = normalSound
+        )
+        assertTrue(reenterA is ZoneDecision.ApplyMode)
+        assertEquals(normalSound, (reenterA as ZoneDecision.ApplyMode).saveSnapshot)
+    }
 }

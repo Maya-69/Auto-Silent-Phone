@@ -16,30 +16,39 @@ class MotionGate(context: Context) {
     private val significantMotion: Sensor? =
         sensorManager?.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)
 
+    @Volatile
     private var activeListener: TriggerEventListener? = null
 
     val isHardwareSupported: Boolean
         get() = significantMotion != null
 
-    fun arm(onSignificantMotion: () -> Unit): Boolean {
+    fun arm(onSignificantMotion: () -> Unit): Boolean = synchronized(this) {
         val sm = sensorManager ?: return false
         val sensor = significantMotion ?: return false
-        disarm()
+        disarmInternal(sm, sensor)
 
         val listener = object : TriggerEventListener() {
             override fun onTrigger(event: TriggerEvent?) {
-                activeListener = null
+                synchronized(this@MotionGate) {
+                    if (activeListener === this) {
+                        activeListener = null
+                    }
+                }
                 onSignificantMotion()
             }
         }
         val ok = runCatching { sm.requestTriggerSensor(listener, sensor) }.getOrDefault(false)
         if (ok) activeListener = listener
-        return ok
+        ok
     }
 
-    fun disarm() {
+    fun disarm() = synchronized(this) {
         val sm = sensorManager ?: return
         val sensor = significantMotion ?: return
+        disarmInternal(sm, sensor)
+    }
+
+    private fun disarmInternal(sm: SensorManager, sensor: Sensor) {
         val existing = activeListener ?: return
         runCatching { sm.cancelTriggerSensor(existing, sensor) }
         activeListener = null

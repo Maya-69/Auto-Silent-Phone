@@ -289,8 +289,14 @@ fun ShutUpApp() {
                     },
                     onToggleRoom = { roomId, enabled ->
                         app.roomRepository.setRoomEnabled(roomId, enabled)
+                        if (!enabled) {
+                            app.indoorRoomMonitor.clearRoomIfConfirmed(roomId)
+                            app.zoneCoordinator.onRoomExited(roomId)
+                        }
                     },
                     onDeleteRoom = { roomId ->
+                        app.indoorRoomMonitor.clearRoomIfConfirmed(roomId)
+                        app.zoneCoordinator.onRoomExited(roomId)
                         app.roomRepository.deleteRoom(roomId)
                         showMessage("Room removed.")
                     },
@@ -331,9 +337,25 @@ fun ShutUpApp() {
                                 onViewLocations = { currentTab = AppTab.ROOMS },
                                 onToggleBuilding = { id, enabled ->
                                     app.repository.setBuildingEnabled(id, enabled)
+                                    if (!enabled) {
+                                        val activeRoomId = app.indoorRoomMonitor.stopIfMonitoringBuilding(id)
+                                        if (activeRoomId != null) {
+                                            app.zoneCoordinator.onRoomExited(activeRoomId)
+                                        }
+                                        app.zoneCoordinator.onBuildingExited(id)
+                                    }
                                     app.geofenceManager.syncAllEnabledBuildings()
                                 },
                                 onDeleteBuilding = { id ->
+                                    val buildingRoomIds = rooms.filter { it.buildingId == id }.map { it.id }
+                                    val activeRoomId = app.indoorRoomMonitor.stopIfMonitoringBuilding(id)
+                                    if (activeRoomId != null) {
+                                        app.zoneCoordinator.onRoomExited(activeRoomId)
+                                    }
+                                    buildingRoomIds.forEach { roomId ->
+                                        app.zoneCoordinator.onRoomExited(roomId)
+                                    }
+                                    app.zoneCoordinator.onBuildingExited(id)
                                     app.geofenceManager.removeBuilding(id)
                                     app.repository.deleteBuilding(id)
                                     app.roomRepository.refreshAll()
@@ -354,8 +376,14 @@ fun ShutUpApp() {
                                 onWalkToMapClick = { showWalkToMapOverlay = true },
                                 onToggleRoom = { roomId, enabled ->
                                     app.roomRepository.setRoomEnabled(roomId, enabled)
+                                    if (!enabled) {
+                                        app.indoorRoomMonitor.clearRoomIfConfirmed(roomId)
+                                        app.zoneCoordinator.onRoomExited(roomId)
+                                    }
                                 },
                                 onDeleteRoom = { roomId ->
+                                    app.indoorRoomMonitor.clearRoomIfConfirmed(roomId)
+                                    app.zoneCoordinator.onRoomExited(roomId)
                                     app.roomRepository.deleteRoom(roomId)
                                     showMessage("Room removed.")
                                 },

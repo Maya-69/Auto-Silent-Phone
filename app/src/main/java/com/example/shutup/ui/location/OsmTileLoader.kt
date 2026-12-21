@@ -52,8 +52,18 @@ class OsmTileLoader(context: Context) {
 
         try {
             if (conn.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
-            val bytes = conn.inputStream.use { it.readBytes() }
-            if (bytes.isEmpty() || bytes.size > MAX_TILE_BYTES) return@withContext null
+            val bytes = conn.inputStream.use { stream ->
+                val buffer = ByteArray(MAX_TILE_BYTES + 1)
+                var total = 0
+                while (total < buffer.size) {
+                    val read = stream.read(buffer, total, buffer.size - total)
+                    if (read == -1) break
+                    total += read
+                }
+                if (total > MAX_TILE_BYTES) return@withContext null
+                buffer.copyOf(total)
+            }
+            if (bytes.isEmpty()) return@withContext null
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
             runCatching {
                 diskFile.writeBytes(bytes)

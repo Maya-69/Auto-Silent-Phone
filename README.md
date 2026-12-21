@@ -1,16 +1,17 @@
 # ShutUp (Auto-Silent Phone)
 
-An Android (15+) app that automatically switches your phone to **Vibrate**, **Silent**, or **Do Not Disturb (DND)** when you enter a saved room or location — and restores your previous sound mode when you leave — with minimal battery usage.
+An Android (15+) app that automatically switches your phone to **Vibrate**, **Silent**, **Do Not Disturb (DND)**, or **Ring** when you enter a saved building or room — and restores your previous sound mode when you leave — with minimal battery usage.
 
 ## Goal
 
-Move beyond wide GPS radius geofencing by combining low-power building geofences, motion-gated scanning, and multi-AP Wi-Fi fingerprinting so your phone stays quiet in the exact rooms that matter (such as classrooms, libraries, or offices) without draining the battery.
+Move beyond wide GPS radius geofencing by combining OS building geofences, hardware motion gating, and multi-AP Wi-Fi fingerprinting so your phone stays quiet in the exact rooms that matter (classrooms, libraries, offices) without draining the battery.
 
-## Planned Highlights
+## Highlights
 
 - **Room-level detection:** Building-level geofence + motion-gated multi-AP Wi-Fi RSSI fingerprinting (with optional barometer floor assist).
 - **Low battery design:** Zero indoor scanning outside saved buildings and while stationary.
-- **Flexible modes:** **Vibrate** by default, with per-room choice of **Silent**, **Vibrate**, or **DND**.
+- **Flexible sound modes:** **Vibrate** by default, with per-building and per-room choice of **Vibrate**, **Silent**, **DND**, or **Ring**.
+- **OpenStreetMap picker:** Mark remote locations with native OpenStreetMap tiles, nearby-biased search, or pasted coordinates (no API key).
+- **Room mapping & editing:** Guided 5 s Wi-Fi room capture, optional Walk-to-Map outline, live 2D room graph, and location detail screen for inline room editing and Wi-Fi re-scans.
 - **Smart safeguards:** Respects manual overrides until you leave and re-enter the room, and holds state if a router temporarily drops.
-- **Privacy-first:** All saved locations and room fingerprints stay locally on your device.
-- **OpenStreetMap picker:** Mark remote locations with OpenStreetMap + coordinates (no API key required).
+- **Privacy-first:** All locations, rooms, and Wi-Fi fingerprints stay locally on your device (`allowBackup="false"`).

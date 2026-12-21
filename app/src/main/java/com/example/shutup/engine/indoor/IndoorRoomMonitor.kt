@@ -10,6 +10,7 @@ import com.example.shutup.domain.model.RoomZone
 import com.example.shutup.engine.ZoneEngineCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +59,12 @@ class IndoorRoomMonitor(
     @Volatile
     private var monitoringBuildingId: Long? = null
 
+    @Volatile
+    private var monitorJob: Job? = null
+
     fun startForBuilding(building: BuildingZone) {
+        monitorJob?.cancel()
+        motionGate.disarm()
         monitoringBuildingId = building.id
         hysteresis.reset()
         _status.value = IndoorMonitorStatus(
@@ -66,7 +72,7 @@ class IndoorRoomMonitor(
             activeBuildingId = building.id
         )
         // Perform one immediate check on entry, then rely solely on MotionGate to save battery.
-        scope.launch {
+        monitorJob = scope.launch {
             evaluateOnce(motionTriggered = false)
             armMotionGateIfActive()
         }
@@ -74,9 +80,32 @@ class IndoorRoomMonitor(
 
     fun stop() {
         monitoringBuildingId = null
+        monitorJob?.cancel()
+        monitorJob = null
         motionGate.disarm()
         hysteresis.reset()
         _status.value = IndoorMonitorStatus(isMonitoring = false)
+    }
+
+    fun stopIfMonitoringBuilding(buildingId: Long): Long? {
+        val current = _status.value
+        if (monitoringBuildingId != buildingId && current.activeBuildingId != buildingId) return null
+        val activeRoomId = current.confirmedRoomId
+        stop()
+        return activeRoomId
+    }
+
+    fun clearRoomIfConfirmed(roomId: Long) {
+        val current = _status.value
+        if (current.confirmedRoomId == roomId) {
+            hysteresis.reset()
+            _status.value = current.copy(
+                confirmedRoomId = null,
+                confirmedRoomName = null,
+                lastConfidence = null,
+                holdingDueToSignalDrop = false
+            )
+        }
     }
 
     /**
@@ -160,7 +189,7 @@ class IndoorRoomMonitor(
                         confirmedRoomId = result.room.id,
                         confirmedRoomName = result.room.name
                     )
-                    applyRoomToStateMachine(result.room)
+                    applyRoomToStateMachine(previousRoomId = currentRoomId, room = result.room)
                 }
             }
 
@@ -194,10 +223,11 @@ class IndoorRoomMonitor(
     }
 
     private fun armMotionGateIfActive() {
-        if (monitoringBuildingId == null) return
+        val activeBuilding = monitoringBuildingId ?: return
         motionGate.arm {
-            if (monitoringBuildingId == null) return@arm
-            scope.launch {
+            if (monitoringBuildingId != activeBuilding) return@arm
+            monitorJob?.cancel()
+            monitorJob = scope.launch {
                 // Short settle delay so the phone stops mid-walk and scans inside the destination room
                 delay(SETTLE_AFTER_MOTION_MS)
                 evaluateOnce(motionTriggered = true)
@@ -206,8 +236,12 @@ class IndoorRoomMonitor(
         }
     }
 
-    private fun applyRoomToStateMachine(room: RoomZone) {
-        zoneCoordinator.onRoomEntered(room)
+    private fun applyRoomToStateMachine(previousRoomId: Long?, room: RoomZone) {
+        if (previousRoomId != null && previousRoomId != room.id) {
+            zoneCoordinator.onRoomTransitioned(previousRoomId, room)
+        } else {
+            zoneCoordinator.onRoomEntered(room)
+        }
     }
 
     private companion object {
