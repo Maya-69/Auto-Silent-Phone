@@ -166,6 +166,68 @@ class RoomFingerprintRepository(private val database: ShutUpDatabase) {
         _rooms.value = queryRoomsInternal(buildingId = null)
     }
 
+    fun updateRoomDetails(
+        roomId: Long,
+        name: String,
+        floorNumber: Int,
+        quietMode: QuietMode
+    ) = synchronized(lock) {
+        val cleanName = ZoneValidators.sanitizeName(name).ifEmpty { "Saved Room" }
+        val db = database.writableDatabase
+        val values = ContentValues().apply {
+            put("name", cleanName)
+            put("floor_number", floorNumber.coerceIn(-10, 150))
+            put("quiet_mode", quietMode.name)
+        }
+        db.update(ShutUpDatabase.TABLE_ROOMS, values, "id = ?", arrayOf(roomId.toString()))
+        _rooms.value = queryRoomsInternal(buildingId = null)
+    }
+
+    fun replaceRoomFingerprint(
+        roomId: Long,
+        meanRssiByBssid: Map<String, Float>,
+        pressureHpa: Float?,
+        sampleCount: Int
+    ) = synchronized(lock) {
+        if (meanRssiByBssid.isEmpty()) return@synchronized
+        val db = database.writableDatabase
+        val now = System.currentTimeMillis()
+        db.beginTransaction()
+        try {
+            db.delete(ShutUpDatabase.TABLE_WIFI_FINGERPRINTS, "room_id = ?", arrayOf(roomId.toString()))
+            for ((rawBssid, rssi) in meanRssiByBssid) {
+                val bssid = rawBssid.trim().lowercase()
+                if (bssid.isEmpty() || !rssi.isFinite()) continue
+                val values = ContentValues().apply {
+                    put("room_id", roomId)
+                    put("bssid", bssid)
+                    put("mean_rssi", rssi.coerceIn(-110f, -10f))
+                    put("sample_count", sampleCount.coerceAtLeast(1))
+                    put("updated_at", now)
+                }
+                db.insertWithOnConflict(
+                    ShutUpDatabase.TABLE_WIFI_FINGERPRINTS,
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_REPLACE
+                )
+            }
+            val roomValues = ContentValues().apply {
+                put("sample_count", sampleCount.coerceAtLeast(1))
+                if (pressureHpa != null && pressureHpa.isFinite()) {
+                    put("pressure_hpa", pressureHpa)
+                } else {
+                    putNull("pressure_hpa")
+                }
+            }
+            db.update(ShutUpDatabase.TABLE_ROOMS, roomValues, "id = ?", arrayOf(roomId.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        _rooms.value = queryRoomsInternal(buildingId = null)
+    }
+
     fun deleteRoom(roomId: Long) = synchronized(lock) {
         val db = database.writableDatabase
         db.delete(ShutUpDatabase.TABLE_ROOMS, "id = ?", arrayOf(roomId.toString()))

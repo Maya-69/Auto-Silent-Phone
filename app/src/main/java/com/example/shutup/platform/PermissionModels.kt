@@ -10,7 +10,8 @@ enum class QuietMode(
 ) {
     VIBRATE("Vibrate", "Calls & alerts vibrate quietly"),
     SILENT("Silent", "No ring and no vibration"),
-    DND("DND", "Do Not Disturb priority rules");
+    DND("DND", "Do Not Disturb priority rules"),
+    RING("Ring", "Keep normal ring sound on");
 
     companion object {
         val DEFAULT: QuietMode = VIBRATE

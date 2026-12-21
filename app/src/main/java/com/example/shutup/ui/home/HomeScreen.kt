@@ -76,7 +76,8 @@ fun HomeScreen(
     onMarkOtherLocation: () -> Unit,
     onViewLocations: () -> Unit,
     onToggleBuilding: (Long, Boolean) -> Unit = { _, _ -> },
-    onDeleteBuilding: (Long) -> Unit = {}
+    onDeleteBuilding: (Long) -> Unit = {},
+    onOpenBuilding: (Long) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilterIndex by remember { mutableIntStateOf(0) }
@@ -125,6 +126,7 @@ fun HomeScreen(
                                 QuietMode.VIBRATE -> R.drawable.ic_sound_vibrate
                                 QuietMode.SILENT -> R.drawable.ic_sound_silent
                                 QuietMode.DND -> R.drawable.ic_sound_dnd
+                                QuietMode.RING -> R.drawable.ic_sound_ring
                             }
                         ),
                         contentDescription = null,
@@ -294,7 +296,7 @@ fun HomeScreen(
             SectionHeaderRow(title = "Default Mode")
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 QuietMode.entries.forEach { mode ->
                     val selected = mode == defaultQuietMode
@@ -302,6 +304,7 @@ fun HomeScreen(
                         QuietMode.VIBRATE -> R.drawable.ic_sound_vibrate
                         QuietMode.SILENT -> R.drawable.ic_sound_silent
                         QuietMode.DND -> R.drawable.ic_sound_dnd
+                        QuietMode.RING -> R.drawable.ic_sound_ring
                     }
                     Box(
                         modifier = Modifier
@@ -314,7 +317,7 @@ fun HomeScreen(
                                 shape = RoundedCornerShape(16.dp)
                             )
                             .clickable { onSelectQuietMode(mode) }
-                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                            .padding(vertical = 11.dp, horizontal = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -325,14 +328,15 @@ fun HomeScreen(
                                 painter = painterResource(iconRes),
                                 contentDescription = mode.displayName,
                                 tint = if (selected) BrandOrange else InkSecondary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
                                 text = mode.displayName,
                                 style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 13.sp,
+                                    fontSize = 12.sp,
                                     color = if (selected) BrandOrange else InkPrimary
-                                )
+                                ),
+                                maxLines = 1
                             )
                         }
                     }
@@ -390,7 +394,8 @@ fun HomeScreen(
             } else {
                 filteredBuildings.forEach { zone ->
                     ShutUpCard(
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        onClick = { onOpenBuilding(zone.id) }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

@@ -118,11 +118,12 @@ fun SettingsScreen(
         ShutUpCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             SettingsRowItem(
                 title = "Default Quiet Mode",
-                subtitle = "${defaultQuietMode.displayName} — tap to cycle Vibrate / Silent / DND",
+                subtitle = "${defaultQuietMode.displayName} — tap to cycle Vibrate / Silent / DND / Ring",
                 iconRes = when (defaultQuietMode) {
                     QuietMode.VIBRATE -> R.drawable.ic_sound_vibrate
                     QuietMode.SILENT -> R.drawable.ic_sound_silent
                     QuietMode.DND -> R.drawable.ic_sound_dnd
+                    QuietMode.RING -> R.drawable.ic_sound_ring
                 },
                 badgeColor = BrandAmber,
                 trailing = {

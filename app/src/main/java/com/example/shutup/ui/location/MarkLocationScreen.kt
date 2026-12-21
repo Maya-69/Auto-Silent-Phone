@@ -697,15 +697,16 @@ fun MarkLocationScreen(
                                         shape = RoundedCornerShape(12.dp)
                                     )
                                     .clickable { quietMode = mode }
-                                    .padding(vertical = 10.dp),
+                                    .padding(vertical = 10.dp, horizontal = 2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = mode.displayName,
                                     style = MaterialTheme.typography.labelLarge.copy(
-                                        fontSize = 13.sp,
+                                        fontSize = 12.sp,
                                         color = if (selected) BrandOrange else InkPrimary
-                                    )
+                                    ),
+                                    maxLines = 1
                                 )
                             }
                         }

@@ -55,6 +55,8 @@ import com.example.shutup.ui.components.SecondaryWhiteButton
 import com.example.shutup.ui.components.SegmentedPillToggle
 import com.example.shutup.ui.components.ShutUpCard
 import com.example.shutup.ui.components.StatusPill
+import com.example.shutup.ui.theme.BadgeBlue
+import com.example.shutup.ui.theme.BadgeBlueSoft
 import com.example.shutup.ui.theme.BadgeViolet
 import com.example.shutup.ui.theme.BrandAmber
 import com.example.shutup.ui.theme.BrandAmberDeep
@@ -187,7 +189,7 @@ fun RoomsScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Colors: Orange = Vibrate • Teal = Silent • Violet = DND. Dashed lines show detected doorway walks.",
+                        text = "Colors: Orange = Vibrate • Teal = Silent • Violet = DND • Blue = Ring. Dashed lines show doorway walks.",
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
                     )
                 }
@@ -240,6 +242,7 @@ fun RoomsScreen(
                         QuietMode.VIBRATE -> BrandOrangeSoft to BrandOrange
                         QuietMode.SILENT -> BrandTealSoft to BrandTealDeep
                         QuietMode.DND -> Color(0xFFF0EDFF) to BadgeViolet
+                        QuietMode.RING -> BadgeBlueSoft to BadgeBlue
                     }
                     ShutUpCard(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
                         Row(
@@ -422,6 +425,7 @@ private fun LiveRoomGraphCanvas(
                     QuietMode.VIBRATE -> BrandOrange
                     QuietMode.SILENT -> BrandTeal
                     QuietMode.DND -> BadgeViolet
+                    QuietMode.RING -> BadgeBlue
                 }
                 val topLeft = Offset(center.x - nodeW / 2f, center.y - nodeH / 2f)
                 drawRoundRect(

@@ -40,6 +40,7 @@ import com.example.shutup.ui.capture.MarkRoomScreen
 import com.example.shutup.ui.capture.WalkToMapScreen
 import com.example.shutup.ui.home.HomeScreen
 import com.example.shutup.ui.insights.LiveInsightsScreen
+import com.example.shutup.ui.location.BuildingDetailScreen
 import com.example.shutup.ui.location.MarkLocationScreen
 import com.example.shutup.ui.navigation.AppTab
 import com.example.shutup.ui.navigation.QuickAddLocationSheet
@@ -100,6 +101,11 @@ fun ShutUpApp() {
     var showMarkLocationOverlay by rememberSaveable { mutableStateOf(false) }
     var showMarkRoomOverlay by rememberSaveable { mutableStateOf(false) }
     var showWalkToMapOverlay by rememberSaveable { mutableStateOf(false) }
+    var selectedBuildingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var preselectedRoomBuildingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val selectedBuilding = remember(buildings, selectedBuildingId) {
+        selectedBuildingId?.let { id -> buildings.firstOrNull { it.id == id } }
+    }
     var defaultQuietMode by remember { mutableStateOf(onboardingStore.defaultQuietMode) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var showAddSheet by rememberSaveable { mutableStateOf(false) }
@@ -145,7 +151,7 @@ fun ShutUpApp() {
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.padding(
-                    bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay && !showMarkRoomOverlay && !showWalkToMapOverlay) 92.dp else 12.dp
+                    bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay && !showMarkRoomOverlay && !showWalkToMapOverlay && selectedBuilding == null) 92.dp else 12.dp
                 )
             ) { data ->
                 Snackbar(
@@ -213,11 +219,16 @@ fun ShutUpApp() {
             showMarkRoomOverlay -> {
                 MarkRoomScreen(
                     buildings = buildings,
+                    initialBuildingId = preselectedRoomBuildingId,
                     defaultQuietMode = defaultQuietMode,
                     indoorRoomMonitor = app.indoorRoomMonitor,
-                    onBack = { showMarkRoomOverlay = false },
+                    onBack = {
+                        showMarkRoomOverlay = false
+                        preselectedRoomBuildingId = null
+                    },
                     onNeedBuilding = {
                         showMarkRoomOverlay = false
+                        preselectedRoomBuildingId = null
                         showMarkLocationOverlay = true
                     },
                     onRoomSaved = { buildingId, floor, name, mode, fp ->
@@ -234,7 +245,11 @@ fun ShutUpApp() {
                             app.indoorRoomMonitor.startForBuilding(b)
                         }
                         showMarkRoomOverlay = false
-                        currentTab = AppTab.ROOMS
+                        val returnToBuilding = preselectedRoomBuildingId != null
+                        preselectedRoomBuildingId = null
+                        if (!returnToBuilding) {
+                            selectedBuildingId = buildingId
+                        }
                         showMessage("Saved room \"$name\" (${fp.meanRssiByBssid.size} APs).")
                     }
                 )
@@ -246,6 +261,51 @@ fun ShutUpApp() {
                     onContinueToWifiScan = {
                         showWalkToMapOverlay = false
                         showMarkRoomOverlay = true
+                    }
+                )
+            }
+
+            selectedBuilding != null -> {
+                val buildingRooms = remember(rooms, selectedBuilding.id) {
+                    rooms.filter { it.buildingId == selectedBuilding.id }
+                }
+                BuildingDetailScreen(
+                    building = selectedBuilding,
+                    rooms = buildingRooms,
+                    indoorRoomMonitor = app.indoorRoomMonitor,
+                    onBack = { selectedBuildingId = null },
+                    onChangeBuildingMode = { mode ->
+                        app.repository.updateBuildingQuietMode(selectedBuilding.id, mode)
+                        app.geofenceManager.syncAllEnabledBuildings()
+                        showMessage("${selectedBuilding.name} mode set to ${mode.displayName}.")
+                    },
+                    onAddRoomHere = {
+                        preselectedRoomBuildingId = selectedBuilding.id
+                        showMarkRoomOverlay = true
+                    },
+                    onWalkToMapHere = {
+                        preselectedRoomBuildingId = selectedBuilding.id
+                        showWalkToMapOverlay = true
+                    },
+                    onToggleRoom = { roomId, enabled ->
+                        app.roomRepository.setRoomEnabled(roomId, enabled)
+                    },
+                    onDeleteRoom = { roomId ->
+                        app.roomRepository.deleteRoom(roomId)
+                        showMessage("Room removed.")
+                    },
+                    onUpdateRoom = { roomId, name, floor, mode ->
+                        app.roomRepository.updateRoomDetails(roomId, name, floor, mode)
+                        showMessage("Updated room \"$name\" (${mode.displayName}).")
+                    },
+                    onReplaceFingerprint = { roomId, fp ->
+                        app.roomRepository.replaceRoomFingerprint(
+                            roomId = roomId,
+                            meanRssiByBssid = fp.meanRssiByBssid,
+                            pressureHpa = fp.pressureHpa,
+                            sampleCount = fp.sampleCount
+                        )
+                        showMessage("Fingerprint refreshed (${fp.meanRssiByBssid.size} APs).")
                     }
                 )
             }
@@ -277,8 +337,10 @@ fun ShutUpApp() {
                                     app.geofenceManager.removeBuilding(id)
                                     app.repository.deleteBuilding(id)
                                     app.roomRepository.refreshAll()
+                                    if (selectedBuildingId == id) selectedBuildingId = null
                                     showMessage("Location removed.")
-                                }
+                                },
+                                onOpenBuilding = { id -> selectedBuildingId = id }
                             )
 
                             AppTab.ROOMS -> RoomsScreen(

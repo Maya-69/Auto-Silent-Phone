@@ -102,4 +102,18 @@ class ZoneStateMachineTest {
         assertTrue(motionDropDecision is ZoneDecision.HoldState)
         assertEquals("building_7", motionHoldingState.activeZoneKey)
     }
+
+    @Test
+    fun ringModeParsesAndAppliesInsideCorridorRoom() {
+        assertEquals(QuietMode.RING, QuietMode.fromStorageKey("ring"))
+        val (_, decision) = machine.onZoneConfirmedEnter(
+            state = ZoneEngineState(),
+            zoneKey = "room_99",
+            zoneName = "Canteen",
+            targetMode = QuietMode.RING,
+            currentSoundState = SoundStateSnapshot(ringerMode = 1, interruptionFilter = 1)
+        )
+        assertTrue(decision is ZoneDecision.ApplyMode)
+        assertEquals(QuietMode.RING, (decision as ZoneDecision.ApplyMode).mode)
+    }
 }

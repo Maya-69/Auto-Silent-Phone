@@ -62,6 +62,15 @@ class AudioModeController(private val context: Context) {
                     enableDndRule(nm)
                     true
                 }
+
+                QuietMode.RING -> {
+                    clearZenRuleIfAny(nm)
+                    if (hasDndPolicy && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+                        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                    }
+                    am.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                    true
+                }
             }
         } catch (_: SecurityException) {
             false

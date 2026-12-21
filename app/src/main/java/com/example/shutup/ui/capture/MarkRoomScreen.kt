@@ -79,6 +79,7 @@ import java.util.Locale
 @Composable
 fun MarkRoomScreen(
     buildings: List<BuildingZone>,
+    initialBuildingId: Long? = null,
     defaultQuietMode: QuietMode,
     indoorRoomMonitor: IndoorRoomMonitor,
     onBack: () -> Unit,
@@ -93,7 +94,12 @@ fun MarkRoomScreen(
 ) {
     val scope = rememberCoroutineScope()
 
-    var selectedBuildingId by remember(buildings) { mutableStateOf(buildings.firstOrNull()?.id) }
+    var selectedBuildingId by remember(buildings, initialBuildingId) {
+        mutableStateOf(
+            initialBuildingId?.takeIf { id -> buildings.any { it.id == id } }
+                ?: buildings.firstOrNull()?.id
+        )
+    }
     var roomName by remember { mutableStateOf("") }
     var floorText by remember { mutableStateOf("0") }
     var quietMode by remember { mutableStateOf(defaultQuietMode) }
@@ -373,16 +379,17 @@ fun MarkRoomScreen(
                                             shape = RoundedCornerShape(12.dp)
                                         )
                                         .clickable { quietMode = mode }
-                                        .padding(vertical = 10.dp),
+                                        .padding(vertical = 10.dp, horizontal = 2.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = mode.displayName,
                                         style = MaterialTheme.typography.labelLarge.copy(
-                                            fontSize = 13.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (selected) BrandOrange else InkPrimary
-                                        )
+                                        ),
+                                        maxLines = 1
                                     )
                                 }
                             }

@@ -80,6 +80,13 @@ class ShutUpRepository(private val database: ShutUpDatabase) {
         _buildings.value = queryBuildingsInternal()
     }
 
+    fun updateBuildingQuietMode(id: Long, mode: QuietMode) = synchronized(lock) {
+        val db = database.writableDatabase
+        val values = ContentValues().apply { put("quiet_mode", mode.name) }
+        db.update(ShutUpDatabase.TABLE_BUILDINGS, values, "id = ?", arrayOf(id.toString()))
+        _buildings.value = queryBuildingsInternal()
+    }
+
     fun deleteBuilding(id: Long) = synchronized(lock) {
         val db = database.writableDatabase
         db.delete(ShutUpDatabase.TABLE_BUILDINGS, "id = ?", arrayOf(id.toString()))
