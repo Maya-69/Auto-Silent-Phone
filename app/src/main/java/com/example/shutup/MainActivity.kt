@@ -2,30 +2,66 @@ package com.example.shutup
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.PreviewScreenSizes
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.shutup.platform.OemBatteryHelper
+import com.example.shutup.platform.OnboardingStore
+import com.example.shutup.platform.PermissionManager
+import com.example.shutup.platform.QuietMode
+import com.example.shutup.ui.components.WarmGradientCanvas
+import com.example.shutup.ui.home.HomeScreen
+import com.example.shutup.ui.insights.InsightsScreen
+import com.example.shutup.ui.navigation.AppTab
+import com.example.shutup.ui.navigation.QuickAddLocationSheet
+import com.example.shutup.ui.navigation.ShutUpBottomBar
+import com.example.shutup.ui.onboarding.OnboardingFlowScreen
+import com.example.shutup.ui.rooms.RoomsScreen
+import com.example.shutup.ui.settings.SettingsScreen
+import com.example.shutup.ui.theme.BrandOrange
+import com.example.shutup.ui.theme.InkPrimary
+import com.example.shutup.ui.theme.PureWhite
 import com.example.shutup.ui.theme.ShutUpTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(
+                scrim = android.graphics.Color.TRANSPARENT,
+                darkScrim = android.graphics.Color.TRANSPARENT
+            ),
+            navigationBarStyle = SystemBarStyle.light(
+                scrim = android.graphics.Color.TRANSPARENT,
+                darkScrim = android.graphics.Color.TRANSPARENT
+            )
+        )
         setContent {
             ShutUpTheme {
                 ShutUpApp()
@@ -34,58 +70,194 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@PreviewScreenSizes
 @Composable
 fun ShutUpApp() {
-    var currentDestination by rememberSaveable { mutableStateOf(AppDestinations.HOME) }
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            AppDestinations.entries.forEach {
-                item(
-                    icon = {
-                        Icon(
-                            painterResource(it.icon),
-                            contentDescription = it.label
-                        )
-                    },
-                    label = { Text(it.label) },
-                    selected = it == currentDestination,
-                    onClick = { currentDestination = it }
+    val onboardingStore = remember { OnboardingStore(context) }
+    var permissionSnapshot by remember {
+        mutableStateOf(PermissionManager.snapshot(context, onboardingStore))
+    }
+    var onboardingDone by rememberSaveable {
+        mutableStateOf(onboardingStore.onboardingCompleted)
+    }
+    var showPermissionsOverlay by rememberSaveable { mutableStateOf(false) }
+    var defaultQuietMode by remember { mutableStateOf(onboardingStore.defaultQuietMode) }
+    var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
+    var showAddSheet by rememberSaveable { mutableStateOf(false) }
+
+    fun refreshPermissions() {
+        permissionSnapshot = PermissionManager.snapshot(context, onboardingStore)
+    }
+
+    fun showMessage(msg: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    fun selectQuietMode(mode: QuietMode) {
+        defaultQuietMode = mode
+        onboardingStore.defaultQuietMode = mode
+        showMessage("Default mode set to ${mode.displayName}")
+    }
+
+    fun cycleQuietMode() {
+        val all = QuietMode.entries
+        val next = all[(all.indexOf(defaultQuietMode) + 1) % all.size]
+        selectQuietMode(next)
+    }
+
+    // Re-check permissions whenever the user returns from Android Settings
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPermissions()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color.Transparent,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = if (onboardingDone && !showPermissionsOverlay) 92.dp else 12.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = InkPrimary,
+                    contentColor = PureWhite,
+                    actionColor = BrandOrange,
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
         }
-    ) {
-        Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-            Greeting(
-                name = "Android",
-                modifier = Modifier.padding(innerPadding)
-            )
+    ) { _ ->
+        when {
+            !onboardingDone -> {
+                OnboardingFlowScreen(
+                    permissions = permissionSnapshot,
+                    startOnPermissions = false,
+                    onRefreshPermissions = ::refreshPermissions,
+                    onAutoStartReviewed = {
+                        onboardingStore.autoStartReviewed = true
+                        refreshPermissions()
+                    },
+                    onShowMessage = ::showMessage,
+                    onComplete = {
+                        onboardingStore.onboardingCompleted = true
+                        onboardingDone = true
+                        refreshPermissions()
+                    }
+                )
+            }
+
+            showPermissionsOverlay -> {
+                OnboardingFlowScreen(
+                    permissions = permissionSnapshot,
+                    startOnPermissions = true,
+                    onRefreshPermissions = ::refreshPermissions,
+                    onAutoStartReviewed = {
+                        onboardingStore.autoStartReviewed = true
+                        refreshPermissions()
+                    },
+                    onShowMessage = ::showMessage,
+                    onComplete = {
+                        showPermissionsOverlay = false
+                        refreshPermissions()
+                    }
+                )
+            }
+
+            else -> {
+                WarmGradientCanvas {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                    ) {
+                        when (currentTab) {
+                            AppTab.HOME -> HomeScreen(
+                                permissions = permissionSnapshot,
+                                defaultQuietMode = defaultQuietMode,
+                                onSelectQuietMode = ::selectQuietMode,
+                                onOpenPermissions = { showPermissionsOverlay = true },
+                                onMarkCurrentRoom = {
+                                    showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
+                                },
+                                onMarkOtherLocation = {
+                                    showMessage("OpenStreetMap location picker arrives in Phase 3.")
+                                },
+                                onViewLocations = { currentTab = AppTab.ROOMS }
+                            )
+
+                            AppTab.ROOMS -> RoomsScreen(
+                                onAddRoomClick = {
+                                    showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
+                                },
+                                onAddBuildingClick = {
+                                    showMessage("OpenStreetMap location picker arrives in Phase 3.")
+                                }
+                            )
+
+                            AppTab.INSIGHTS -> InsightsScreen()
+
+                            AppTab.SETTINGS -> SettingsScreen(
+                                permissions = permissionSnapshot,
+                                defaultQuietMode = defaultQuietMode,
+                                onCycleQuietMode = ::cycleQuietMode,
+                                onOpenPermissions = { showPermissionsOverlay = true },
+                                onOpenAutoStart = {
+                                    OemBatteryHelper.openAutoStartSettings(context)
+                                    onboardingStore.autoStartReviewed = true
+                                    refreshPermissions()
+                                },
+                                onOpenBatterySettings = {
+                                    if (!PermissionManager.requestIgnoreBatteryOptimizations(context)) {
+                                        showMessage("Open Settings -> Battery -> ShutUp -> Unrestricted.")
+                                    }
+                                },
+                                onOpenDeveloperSettings = {
+                                    if (!PermissionManager.openDeveloperSettings(context)) {
+                                        showMessage("Enable Developer Options to toggle Wi-Fi scan throttling.")
+                                    }
+                                },
+                                onShowMessage = ::showMessage
+                            )
+                        }
+
+                        ShutUpBottomBar(
+                            currentTab = currentTab,
+                            onSelectTab = { currentTab = it },
+                            onAddClick = { showAddSheet = true },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+                }
+
+                if (showAddSheet) {
+                    QuickAddLocationSheet(
+                        onDismiss = { showAddSheet = false },
+                        onMarkCurrentRoom = {
+                            showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
+                        },
+                        onMarkOtherLocation = {
+                            showMessage("OpenStreetMap location picker arrives in Phase 3.")
+                        },
+                        onWalkToMapRoom = {
+                            showMessage("Walk-to-Map PDR outline arrives in Phase 5.")
+                        }
+                    )
+                }
+            }
         }
-    }
-}
-
-enum class AppDestinations(
-    val label: String,
-    val icon: Int,
-) {
-    HOME("Home", R.drawable.ic_home),
-    FAVORITES("Favorites", R.drawable.ic_favorite),
-    PROFILE("Profile", R.drawable.ic_account_box),
-}
-
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    ShutUpTheme {
-        Greeting("Android")
     }
 }

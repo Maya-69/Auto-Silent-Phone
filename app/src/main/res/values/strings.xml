@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ShutUp</string>
+    <string name="tagline">Smart room-level auto silent</string>
 </resources>
