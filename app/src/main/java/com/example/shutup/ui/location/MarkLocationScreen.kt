@@ -26,8 +26,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +59,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -77,6 +84,8 @@ import com.example.shutup.ui.theme.BrandTeal
 import com.example.shutup.ui.theme.BrandTealDeep
 import com.example.shutup.ui.theme.BrandTealSoft
 import com.example.shutup.ui.theme.CardBorder
+import com.example.shutup.ui.theme.DividerHairline
+import com.example.shutup.ui.theme.InkMuted
 import com.example.shutup.ui.theme.InkPrimary
 import com.example.shutup.ui.theme.InkSecondary
 import com.example.shutup.ui.theme.PureWhite
@@ -101,13 +110,21 @@ fun MarkLocationScreen(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
     val tileLoader = remember { OsmTileLoader(context) }
     val fusedClient = remember { LocationServices.getFusedLocationProviderClient(context) }
 
-    // Default initial viewport (can be jumped immediately with "Use My Location" or manual input)
+    // Default initial viewport (can be jumped immediately with Search, "Use My Location", or manual input)
     var latitude by remember { mutableDoubleStateOf(19.0760) }
     var longitude by remember { mutableDoubleStateOf(72.8777) }
+    var userGpsLat by remember { mutableStateOf<Double?>(null) }
+    var userGpsLon by remember { mutableStateOf<Double?>(null) }
     var zoom by remember { mutableIntStateOf(16) }
+    var searchQuery by remember { mutableStateOf("") }
+    var isSearching by remember { mutableStateOf(false) }
+    var searchResults by remember { mutableStateOf<List<LocationSearchResult>>(emptyList()) }
+    var searchError by remember { mutableStateOf<String?>(null) }
     var nameText by remember { mutableStateOf("") }
     var latText by remember { mutableStateOf(formatCoord(latitude)) }
     var lonText by remember { mutableStateOf(formatCoord(longitude)) }
@@ -127,6 +144,48 @@ fun MarkLocationScreen(
         lonText = formatCoord(safeLon)
     }
 
+    fun performSearch() {
+        val trimmed = LocationSearchHelper.sanitizeQuery(searchQuery)
+        if (trimmed.length < LocationSearchHelper.MIN_QUERY_LENGTH) {
+            searchError = "Type a college, office, address, or \"lat, lon\"."
+            searchResults = emptyList()
+            return
+        }
+        focusManager.clearFocus()
+        isSearching = true
+        searchError = null
+        scope.launch {
+            val outcome = OsmGeocoder.search(
+                rawQuery = trimmed,
+                biasLat = userGpsLat ?: latitude,
+                biasLon = userGpsLon ?: longitude
+            )
+            isSearching = false
+            outcome.onSuccess { list ->
+                searchResults = list
+                if (list.isEmpty()) {
+                    searchError = "No nearby places found for \"$trimmed\" in your area."
+                }
+            }.onFailure { err ->
+                searchResults = emptyList()
+                searchError = err.message ?: "Search failed."
+            }
+        }
+    }
+
+    fun selectSearchResult(result: LocationSearchResult) {
+        updateCoords(result.latitude, result.longitude)
+        zoom = 16
+        if (nameText.isBlank() && !result.displayName.startsWith("Coordinates")) {
+            nameText = result.shortTitle.take(ZoneValidators.MAX_NAME_LENGTH)
+        }
+        searchResults = emptyList()
+        searchError = null
+        errorText = null
+        focusManager.clearFocus()
+        onShowMessage("Jumped to ${result.shortTitle}.")
+    }
+
     fun jumpToCurrentLocation() {
         val hasFine = ContextCompat.checkSelfPermission(
             context,
@@ -140,6 +199,8 @@ fun MarkLocationScreen(
             fusedClient.lastLocation
                 .addOnSuccessListener { location ->
                     if (location != null) {
+                        userGpsLat = location.latitude
+                        userGpsLon = location.longitude
                         updateCoords(location.latitude, location.longitude)
                         zoom = 17
                         onShowMessage("Centered on your current location.")
@@ -165,6 +226,8 @@ fun MarkLocationScreen(
             runCatching {
                 fusedClient.lastLocation.addOnSuccessListener { loc ->
                     if (loc != null) {
+                        userGpsLat = loc.latitude
+                        userGpsLon = loc.longitude
                         updateCoords(loc.latitude, loc.longitude)
                     }
                 }
@@ -246,8 +309,147 @@ fun MarkLocationScreen(
                 modifier = Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Place / College / Office search bar (OpenStreetMap Nominatim + direct "lat, lon")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = {
+                            searchQuery = it
+                            searchError = null
+                            if (it.isBlank()) searchResults = emptyList()
+                        },
+                        placeholder = {
+                            Text(
+                                "Search college, office, or lat, lon",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium.copy(color = InkMuted)
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_search),
+                                contentDescription = "Search location",
+                                tint = InkMuted,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { performSearch() }),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = shutUpTextFieldColors().copy(
+                            focusedContainerColor = PureWhite,
+                            unfocusedContainerColor = PureWhite
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(BrandOrange)
+                            .clickable(enabled = !isSearching, onClick = ::performSearch),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSearching) {
+                            CircularProgressIndicator(
+                                color = PureWhite,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_search),
+                                contentDescription = "Find place",
+                                tint = PureWhite,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (searchError != null) {
+                    Text(
+                        text = searchError.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            color = Color(0xFFD93025),
+                            fontSize = 12.sp
+                        ),
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+
+                if (searchResults.isNotEmpty()) {
+                    ShutUpCard(
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(vertical = 4.dp)
+                    ) {
+                        searchResults.forEachIndexed { index, result ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectSearchResult(result) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(BrandOrangeSoft),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_location_pin),
+                                        contentDescription = null,
+                                        tint = BrandOrange,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = result.shortTitle,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = result.displayName,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                val distLabel = LocationSearchHelper.formatDistance(result.distanceMeters)
+                                if (distLabel.isNotEmpty()) {
+                                    Spacer(Modifier.width(8.dp))
+                                    StatusPill(
+                                        text = distLabel,
+                                        containerColor = BrandTealSoft,
+                                        contentColor = BrandTealDeep
+                                    )
+                                }
+                            }
+                            if (index < searchResults.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    thickness = 1.dp,
+                                    color = DividerHairline
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Interactive OpenStreetMap Tile Canvas
                 Box(
                     modifier = Modifier
