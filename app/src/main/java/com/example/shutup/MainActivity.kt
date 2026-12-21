@@ -36,8 +36,10 @@ import com.example.shutup.platform.OnboardingStore
 import com.example.shutup.platform.PermissionManager
 import com.example.shutup.platform.QuietMode
 import com.example.shutup.ui.components.WarmGradientCanvas
+import com.example.shutup.ui.capture.MarkRoomScreen
+import com.example.shutup.ui.capture.WalkToMapScreen
 import com.example.shutup.ui.home.HomeScreen
-import com.example.shutup.ui.insights.InsightsScreen
+import com.example.shutup.ui.insights.LiveInsightsScreen
 import com.example.shutup.ui.location.MarkLocationScreen
 import com.example.shutup.ui.navigation.AppTab
 import com.example.shutup.ui.navigation.QuickAddLocationSheet
@@ -81,8 +83,11 @@ fun ShutUpApp() {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val buildings by app.repository.buildings.collectAsState()
+    val rooms by app.roomRepository.rooms.collectAsState()
+    val transitions by app.roomRepository.transitions.collectAsState()
     val events by app.repository.events.collectAsState()
     val engineState by app.zoneCoordinator.engineState.collectAsState()
+    val indoorStatus by app.indoorRoomMonitor.status.collectAsState()
 
     val onboardingStore = remember { OnboardingStore(context) }
     var permissionSnapshot by remember {
@@ -93,6 +98,8 @@ fun ShutUpApp() {
     }
     var showPermissionsOverlay by rememberSaveable { mutableStateOf(false) }
     var showMarkLocationOverlay by rememberSaveable { mutableStateOf(false) }
+    var showMarkRoomOverlay by rememberSaveable { mutableStateOf(false) }
+    var showWalkToMapOverlay by rememberSaveable { mutableStateOf(false) }
     var defaultQuietMode by remember { mutableStateOf(onboardingStore.defaultQuietMode) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var showAddSheet by rememberSaveable { mutableStateOf(false) }
@@ -138,7 +145,7 @@ fun ShutUpApp() {
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.padding(
-                    bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay) 92.dp else 12.dp
+                    bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay && !showMarkRoomOverlay && !showWalkToMapOverlay) 92.dp else 12.dp
                 )
             ) { data ->
                 Snackbar(
@@ -203,6 +210,46 @@ fun ShutUpApp() {
                 )
             }
 
+            showMarkRoomOverlay -> {
+                MarkRoomScreen(
+                    buildings = buildings,
+                    defaultQuietMode = defaultQuietMode,
+                    indoorRoomMonitor = app.indoorRoomMonitor,
+                    onBack = { showMarkRoomOverlay = false },
+                    onNeedBuilding = {
+                        showMarkRoomOverlay = false
+                        showMarkLocationOverlay = true
+                    },
+                    onRoomSaved = { buildingId, floor, name, mode, fp ->
+                        app.roomRepository.saveRoomWithFingerprint(
+                            buildingId = buildingId,
+                            floorNumber = floor,
+                            name = name,
+                            quietMode = mode,
+                            pressureHpa = fp.pressureHpa,
+                            meanRssiByBssid = fp.meanRssiByBssid,
+                            sampleCount = fp.sampleCount
+                        )
+                        buildings.firstOrNull { it.id == buildingId }?.let { b ->
+                            app.indoorRoomMonitor.startForBuilding(b)
+                        }
+                        showMarkRoomOverlay = false
+                        currentTab = AppTab.ROOMS
+                        showMessage("Saved room \"$name\" (${fp.meanRssiByBssid.size} APs).")
+                    }
+                )
+            }
+
+            showWalkToMapOverlay -> {
+                WalkToMapScreen(
+                    onBack = { showWalkToMapOverlay = false },
+                    onContinueToWifiScan = {
+                        showWalkToMapOverlay = false
+                        showMarkRoomOverlay = true
+                    }
+                )
+            }
+
             else -> {
                 WarmGradientCanvas {
                     Box(
@@ -215,13 +262,11 @@ fun ShutUpApp() {
                                 permissions = permissionSnapshot,
                                 defaultQuietMode = defaultQuietMode,
                                 buildings = buildings,
-                                activeZoneName = engineState.activeZoneName,
-                                isHoldingSignalDrop = engineState.holdingDueToSignalDrop,
+                                activeZoneName = indoorStatus.confirmedRoomName ?: engineState.activeZoneName,
+                                isHoldingSignalDrop = indoorStatus.holdingDueToSignalDrop || engineState.holdingDueToSignalDrop,
                                 onSelectQuietMode = ::selectQuietMode,
                                 onOpenPermissions = { showPermissionsOverlay = true },
-                                onMarkCurrentRoom = {
-                                    showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
-                                },
+                                onMarkCurrentRoom = { showMarkRoomOverlay = true },
                                 onMarkOtherLocation = { showMarkLocationOverlay = true },
                                 onViewLocations = { currentTab = AppTab.ROOMS },
                                 onToggleBuilding = { id, enabled ->
@@ -231,20 +276,37 @@ fun ShutUpApp() {
                                 onDeleteBuilding = { id ->
                                     app.geofenceManager.removeBuilding(id)
                                     app.repository.deleteBuilding(id)
+                                    app.roomRepository.refreshAll()
                                     showMessage("Location removed.")
                                 }
                             )
 
                             AppTab.ROOMS -> RoomsScreen(
                                 buildings = buildings,
+                                rooms = rooms,
+                                transitions = transitions,
                                 events = events,
-                                onAddRoomClick = {
-                                    showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
+                                indoorStatus = indoorStatus,
+                                onAddRoomClick = { showMarkRoomOverlay = true },
+                                onAddBuildingClick = { showMarkLocationOverlay = true },
+                                onWalkToMapClick = { showWalkToMapOverlay = true },
+                                onToggleRoom = { roomId, enabled ->
+                                    app.roomRepository.setRoomEnabled(roomId, enabled)
                                 },
-                                onAddBuildingClick = { showMarkLocationOverlay = true }
+                                onDeleteRoom = { roomId ->
+                                    app.roomRepository.deleteRoom(roomId)
+                                    showMessage("Room removed.")
+                                },
+                                onCheckRoomNow = {
+                                    app.indoorRoomMonitor.triggerManualCheck()
+                                    showMessage("Checking nearby Wi-Fi APs...")
+                                }
                             )
 
-                            AppTab.INSIGHTS -> InsightsScreen()
+                            AppTab.INSIGHTS -> LiveInsightsScreen(
+                                events = events,
+                                indoorStatus = indoorStatus
+                            )
 
                             AppTab.SETTINGS -> SettingsScreen(
                                 permissions = permissionSnapshot,
@@ -282,13 +344,9 @@ fun ShutUpApp() {
                 if (showAddSheet) {
                     QuickAddLocationSheet(
                         onDismiss = { showAddSheet = false },
-                        onMarkCurrentRoom = {
-                            showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
-                        },
+                        onMarkCurrentRoom = { showMarkRoomOverlay = true },
                         onMarkOtherLocation = { showMarkLocationOverlay = true },
-                        onWalkToMapRoom = {
-                            showMessage("Walk-to-Map PDR outline arrives in Phase 5.")
-                        }
+                        onWalkToMapRoom = { showWalkToMapOverlay = true }
                     )
                 }
             }
