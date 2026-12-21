@@ -1,0 +1,105 @@
+package com.example.shutup
+
+import com.example.shutup.domain.engine.ZoneDecision
+import com.example.shutup.domain.engine.ZoneEngineState
+import com.example.shutup.domain.engine.ZoneStateMachine
+import com.example.shutup.domain.model.SoundStateSnapshot
+import com.example.shutup.platform.QuietMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ZoneStateMachineTest {
+
+    private val machine = ZoneStateMachine()
+    private val normalSound = SoundStateSnapshot(ringerMode = 2, interruptionFilter = 1)
+
+    @Test
+    fun enterAppliesModeAndExitRestoresPrevious() {
+        val (enteredState, enterDecision) = machine.onZoneConfirmedEnter(
+            state = ZoneEngineState(),
+            zoneKey = "building_1",
+            zoneName = "Library",
+            targetMode = QuietMode.VIBRATE,
+            currentSoundState = normalSound
+        )
+        assertTrue(enterDecision is ZoneDecision.ApplyMode)
+        assertEquals(QuietMode.VIBRATE, (enterDecision as ZoneDecision.ApplyMode).mode)
+        assertTrue(enteredState.appliedByShutUp)
+
+        val (exitedState, exitDecision) = machine.onZoneConfirmedExit(enteredState, "building_1")
+        assertTrue(exitDecision is ZoneDecision.RestorePrevious)
+        assertEquals(normalSound, (exitDecision as ZoneDecision.RestorePrevious).snapshotToRestore)
+        assertEquals(null, exitedState.activeZoneKey)
+        assertFalse(exitedState.appliedByShutUp)
+    }
+
+    @Test
+    fun manualOverridePausesUntilExitAndReenter() {
+        val (enteredState, _) = machine.onZoneConfirmedEnter(
+            state = ZoneEngineState(),
+            zoneKey = "room_42",
+            zoneName = "Lecture Hall B",
+            targetMode = QuietMode.SILENT,
+            currentSoundState = normalSound
+        )
+
+        val (pausedState, pauseDecision) = machine.onUserManualModeChange(enteredState)
+        assertTrue(pauseDecision is ZoneDecision.PausedByManualOverride)
+        assertFalse(pausedState.appliedByShutUp)
+        assertTrue("room_42" in pausedState.pausedZoneKeys)
+
+        // Re-evaluating the same room must stay paused
+        val (_, recheckDecision) = machine.onZoneConfirmedEnter(
+            state = pausedState,
+            zoneKey = "room_42",
+            zoneName = "Lecture Hall B",
+            targetMode = QuietMode.SILENT,
+            currentSoundState = normalSound
+        )
+        assertEquals(ZoneDecision.NoOp, recheckDecision)
+
+        // Exiting after manual override must NOT clobber user's choice, and clears pause
+        val (exitedState, exitDecision) = machine.onZoneConfirmedExit(pausedState, "room_42")
+        assertEquals(ZoneDecision.NoOp, exitDecision)
+        assertFalse("room_42" in exitedState.pausedZoneKeys)
+
+        // Re-entering later resumes automation cleanly
+        val (_, reenterDecision) = machine.onZoneConfirmedEnter(
+            state = exitedState,
+            zoneKey = "room_42",
+            zoneName = "Lecture Hall B",
+            targetMode = QuietMode.SILENT,
+            currentSoundState = normalSound
+        )
+        assertTrue(reenterDecision is ZoneDecision.ApplyMode)
+    }
+
+    @Test
+    fun signalDropHoldsCurrentRoomState() {
+        val (enteredState, _) = machine.onZoneConfirmedEnter(
+            state = ZoneEngineState(),
+            zoneKey = "building_7",
+            zoneName = "Main Block",
+            targetMode = QuietMode.VIBRATE,
+            currentSoundState = normalSound
+        )
+
+        val (holdingState, dropDecision) = machine.onSignalDropOrAmbiguous(
+            state = enteredState,
+            motionConfirmed = false
+        )
+        assertTrue(dropDecision is ZoneDecision.HoldState)
+        assertTrue(holdingState.holdingDueToSignalDrop)
+        assertEquals("building_7", holdingState.activeZoneKey)
+        assertTrue(holdingState.appliedByShutUp)
+
+        val (motionHoldingState, motionDropDecision) = machine.onSignalDropOrAmbiguous(
+            state = holdingState,
+            motionConfirmed = true
+        )
+        assertTrue(motionDropDecision is ZoneDecision.HoldState)
+        assertEquals("building_7", motionHoldingState.activeZoneKey)
+    }
+}

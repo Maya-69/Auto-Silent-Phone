@@ -35,7 +35,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.shutup.R
+import com.example.shutup.domain.model.BuildingZone
+import com.example.shutup.domain.model.QuietEvent
+import com.example.shutup.domain.model.QuietEventType
 import com.example.shutup.ui.components.PastelIconBadge
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.shutup.ui.components.PrimaryOrangeButton
 import com.example.shutup.ui.components.SegmentedPillToggle
 import com.example.shutup.ui.components.ShutUpCard
@@ -52,6 +58,8 @@ import com.example.shutup.ui.theme.SoftSurface
 
 @Composable
 fun RoomsScreen(
+    buildings: List<BuildingZone> = emptyList(),
+    events: List<QuietEvent> = emptyList(),
     onAddRoomClick: () -> Unit,
     onAddBuildingClick: () -> Unit
 ) {
@@ -204,7 +212,7 @@ fun RoomsScreen(
                         iconTint = BrandTealDeep
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("0 Buildings", style = MaterialTheme.typography.titleMedium)
+                    Text("${buildings.size} Building${if (buildings.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium)
                     Text("Tap to pin on map", style = MaterialTheme.typography.bodyMedium)
                 }
                 ShutUpCard(
@@ -228,21 +236,60 @@ fun RoomsScreen(
                 onClick = onAddRoomClick
             )
         } else {
-            ShutUpCard(contentPadding = PaddingValues(20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PastelIconBadge(
-                        iconRes = R.drawable.ic_bolt,
-                        containerColor = BrandAmberSoft,
-                        iconTint = BrandAmberDeep,
-                        size = 44.dp
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("No transitions yet", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Auto-silenced entries, exits, router hold-states, and manual overrides will appear here.",
-                            style = MaterialTheme.typography.bodyMedium
+            if (events.isEmpty()) {
+                ShutUpCard(contentPadding = PaddingValues(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PastelIconBadge(
+                            iconRes = R.drawable.ic_bolt,
+                            containerColor = BrandAmberSoft,
+                            iconTint = BrandAmberDeep,
+                            size = 44.dp
                         )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("No transitions yet", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Auto-silenced entries, exits, router hold-states, and manual overrides will appear here.",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+            } else {
+                val timeFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+                events.forEach { event ->
+                    val (bg, fg, icon) = when (event.eventType) {
+                        QuietEventType.APPLIED_MODE, QuietEventType.ENTERED_BUILDING ->
+                            Triple(BrandTealSoft, BrandTealDeep, R.drawable.ic_sound_vibrate)
+                        QuietEventType.MANUAL_OVERRIDE_PAUSED ->
+                            Triple(BrandAmberSoft, BrandAmberDeep, R.drawable.ic_shield)
+                        QuietEventType.HOLD_STATE_AP_DROP ->
+                            Triple(BrandOrangeSoft, BrandOrange, R.drawable.ic_wifi)
+                        else -> Triple(SoftSurface, BrandTealDeep, R.drawable.ic_location_pin)
+                    }
+                    ShutUpCard(contentPadding = PaddingValues(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PastelIconBadge(
+                                iconRes = icon,
+                                containerColor = bg,
+                                iconTint = fg,
+                                size = 40.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${event.zoneName} • ${event.eventType.label}",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
+                                )
+                                Text(
+                                    text = "${event.detail} • ${timeFmt.format(Date(event.timestampMillis))}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                                )
+                            }
+                        }
                     }
                 }
             }

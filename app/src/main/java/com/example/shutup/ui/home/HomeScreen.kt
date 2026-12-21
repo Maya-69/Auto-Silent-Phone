@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.shutup.R
+import com.example.shutup.domain.model.BuildingZone
 import com.example.shutup.platform.PermissionStateSnapshot
 import com.example.shutup.platform.QuietMode
 import com.example.shutup.ui.components.HeroActionCard
@@ -64,15 +67,32 @@ import com.example.shutup.ui.theme.PureWhite
 fun HomeScreen(
     permissions: PermissionStateSnapshot,
     defaultQuietMode: QuietMode,
+    buildings: List<BuildingZone> = emptyList(),
+    activeZoneName: String? = null,
+    isHoldingSignalDrop: Boolean = false,
     onSelectQuietMode: (QuietMode) -> Unit,
     onOpenPermissions: () -> Unit,
     onMarkCurrentRoom: () -> Unit,
     onMarkOtherLocation: () -> Unit,
-    onViewLocations: () -> Unit
+    onViewLocations: () -> Unit,
+    onToggleBuilding: (Long, Boolean) -> Unit = { _, _ -> },
+    onDeleteBuilding: (Long) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilterIndex by remember { mutableIntStateOf(0) }
-    val filters = listOf("All (0)", "Active", "Buildings", "Rooms")
+    val filters = listOf("All (${buildings.size})", "Active", "Buildings", "Rooms")
+    val filteredBuildings = remember(buildings, searchQuery, selectedFilterIndex) {
+        val q = searchQuery.trim().lowercase()
+        buildings.filter { zone ->
+            val matchesQuery = q.isEmpty() || zone.name.lowercase().contains(q)
+            val matchesFilter = when (selectedFilterIndex) {
+                1 -> zone.enabled
+                3 -> false
+                else -> true
+            }
+            matchesQuery && matchesFilter
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -118,7 +138,12 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = if (permissions.allRequiredGranted) "StandBy • Low Battery" else "Permissions Needed",
+                        text = when {
+                            !permissions.allRequiredGranted -> "Permissions Needed"
+                            isHoldingSignalDrop && activeZoneName != null -> "Holding • $activeZoneName"
+                            activeZoneName != null -> "Inside • $activeZoneName"
+                            else -> "StandBy • Low Battery"
+                        },
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 12.sp,
                             color = if (permissions.allRequiredGranted) BrandTealDeep else BrandOrange
@@ -322,39 +347,96 @@ fun HomeScreen(
                 actionLabel = "See All",
                 onActionClick = onViewLocations
             )
-            ShutUpCard(
-                contentPadding = PaddingValues(14.dp),
-                onClick = onMarkCurrentRoom
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+            if (filteredBuildings.isEmpty()) {
+                ShutUpCard(
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = onMarkOtherLocation
                 ) {
-                    PastelIconBadge(
-                        iconRes = R.drawable.ic_building,
-                        containerColor = BrandAmberSoft,
-                        iconTint = BrandAmberDeep,
-                        size = 46.dp,
-                        iconSize = 22.dp,
-                        cornerRadius = 14.dp
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (searchQuery.isBlank()) "No saved rooms yet" else "No matches for \"$searchQuery\"",
-                            style = MaterialTheme.typography.titleMedium
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PastelIconBadge(
+                            iconRes = R.drawable.ic_building,
+                            containerColor = BrandAmberSoft,
+                            iconTint = BrandAmberDeep,
+                            size = 46.dp,
+                            iconSize = 22.dp,
+                            cornerRadius = 14.dp
                         )
-                        Text(
-                            text = "Tap + to save a campus building or room zone.",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when {
+                                    selectedFilterIndex == 3 -> "Room Wi-Fi zones coming in Phase 4–5"
+                                    searchQuery.isBlank() -> "No saved locations yet"
+                                    else -> "No matches for \"$searchQuery\""
+                                },
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Tap Mark Other Location or + to pin a building.",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = InkMuted,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_right),
-                        contentDescription = null,
-                        tint = InkMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
+                }
+            } else {
+                filteredBuildings.forEach { zone ->
+                    ShutUpCard(
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PastelIconBadge(
+                                iconRes = R.drawable.ic_building,
+                                containerColor = if (zone.enabled) BrandTealSoft else BrandAmberSoft,
+                                iconTint = if (zone.enabled) BrandTealDeep else BrandAmberDeep,
+                                size = 44.dp,
+                                iconSize = 21.dp,
+                                cornerRadius = 13.dp
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = zone.name,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "${zone.radiusMeters.toInt()}m • ${zone.quietMode.displayName}" +
+                                        (zone.anchorWifiSsid?.let { " • $it" } ?: ""),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                                )
+                            }
+                            Switch(
+                                checked = zone.enabled,
+                                onCheckedChange = { onToggleBuilding(zone.id, it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = PureWhite,
+                                    checkedTrackColor = BrandOrange,
+                                    uncheckedThumbColor = PureWhite,
+                                    uncheckedTrackColor = CardBorder
+                                )
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.ic_trash),
+                                contentDescription = "Delete ${zone.name}",
+                                tint = InkMuted,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { onDeleteBuilding(zone.id) }
+                            )
+                        }
+                    }
                 }
             }
 

@@ -16,6 +16,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import com.example.shutup.platform.QuietMode
 import com.example.shutup.ui.components.WarmGradientCanvas
 import com.example.shutup.ui.home.HomeScreen
 import com.example.shutup.ui.insights.InsightsScreen
+import com.example.shutup.ui.location.MarkLocationScreen
 import com.example.shutup.ui.navigation.AppTab
 import com.example.shutup.ui.navigation.QuickAddLocationSheet
 import com.example.shutup.ui.navigation.ShutUpBottomBar
@@ -73,9 +75,14 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ShutUpApp() {
     val context = LocalContext.current
+    val app = context.applicationContext as ShutUpApplication
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val buildings by app.repository.buildings.collectAsState()
+    val events by app.repository.events.collectAsState()
+    val engineState by app.zoneCoordinator.engineState.collectAsState()
 
     val onboardingStore = remember { OnboardingStore(context) }
     var permissionSnapshot by remember {
@@ -85,6 +92,7 @@ fun ShutUpApp() {
         mutableStateOf(onboardingStore.onboardingCompleted)
     }
     var showPermissionsOverlay by rememberSaveable { mutableStateOf(false) }
+    var showMarkLocationOverlay by rememberSaveable { mutableStateOf(false) }
     var defaultQuietMode by remember { mutableStateOf(onboardingStore.defaultQuietMode) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var showAddSheet by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +137,9 @@ fun ShutUpApp() {
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (onboardingDone && !showPermissionsOverlay) 92.dp else 12.dp)
+                modifier = Modifier.padding(
+                    bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay) 92.dp else 12.dp
+                )
             ) { data ->
                 Snackbar(
                     snackbarData = data,
@@ -177,6 +187,22 @@ fun ShutUpApp() {
                 )
             }
 
+            showMarkLocationOverlay -> {
+                MarkLocationScreen(
+                    defaultQuietMode = defaultQuietMode,
+                    onBack = { showMarkLocationOverlay = false },
+                    onSave = { zone ->
+                        val saved = app.repository.insertBuilding(zone)
+                        app.geofenceManager.syncAllEnabledBuildings { synced ->
+                            val status = if (synced) "Geofence active." else "Saved (grant Background Location to activate)."
+                            showMessage("Saved \"${saved.name}\". $status")
+                        }
+                        showMarkLocationOverlay = false
+                    },
+                    onShowMessage = ::showMessage
+                )
+            }
+
             else -> {
                 WarmGradientCanvas {
                     Box(
@@ -188,24 +214,34 @@ fun ShutUpApp() {
                             AppTab.HOME -> HomeScreen(
                                 permissions = permissionSnapshot,
                                 defaultQuietMode = defaultQuietMode,
+                                buildings = buildings,
+                                activeZoneName = engineState.activeZoneName,
+                                isHoldingSignalDrop = engineState.holdingDueToSignalDrop,
                                 onSelectQuietMode = ::selectQuietMode,
                                 onOpenPermissions = { showPermissionsOverlay = true },
                                 onMarkCurrentRoom = {
                                     showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
                                 },
-                                onMarkOtherLocation = {
-                                    showMessage("OpenStreetMap location picker arrives in Phase 3.")
+                                onMarkOtherLocation = { showMarkLocationOverlay = true },
+                                onViewLocations = { currentTab = AppTab.ROOMS },
+                                onToggleBuilding = { id, enabled ->
+                                    app.repository.setBuildingEnabled(id, enabled)
+                                    app.geofenceManager.syncAllEnabledBuildings()
                                 },
-                                onViewLocations = { currentTab = AppTab.ROOMS }
+                                onDeleteBuilding = { id ->
+                                    app.geofenceManager.removeBuilding(id)
+                                    app.repository.deleteBuilding(id)
+                                    showMessage("Location removed.")
+                                }
                             )
 
                             AppTab.ROOMS -> RoomsScreen(
+                                buildings = buildings,
+                                events = events,
                                 onAddRoomClick = {
                                     showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
                                 },
-                                onAddBuildingClick = {
-                                    showMessage("OpenStreetMap location picker arrives in Phase 3.")
-                                }
+                                onAddBuildingClick = { showMarkLocationOverlay = true }
                             )
 
                             AppTab.INSIGHTS -> InsightsScreen()
@@ -249,9 +285,7 @@ fun ShutUpApp() {
                         onMarkCurrentRoom = {
                             showMessage("Multi-AP Wi-Fi room capture arrives in Phase 5.")
                         },
-                        onMarkOtherLocation = {
-                            showMessage("OpenStreetMap location picker arrives in Phase 3.")
-                        },
+                        onMarkOtherLocation = { showMarkLocationOverlay = true },
                         onWalkToMapRoom = {
                             showMessage("Walk-to-Map PDR outline arrives in Phase 5.")
                         }
