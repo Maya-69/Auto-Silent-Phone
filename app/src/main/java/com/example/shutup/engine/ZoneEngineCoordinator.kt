@@ -60,6 +60,30 @@ class ZoneEngineCoordinator(
         executeDecision(decision)
     }
 
+    fun onRoomEntered(room: com.example.shutup.domain.model.RoomZone) = synchronized(lock) {
+        if (!room.enabled) return@synchronized
+        val zoneKey = "room_${room.id}"
+        val current = _engineState.value
+        val snapshot = audioController.currentSnapshot()
+        val (next, decision) = stateMachine.onZoneConfirmedEnter(
+            state = current,
+            zoneKey = zoneKey,
+            zoneName = room.name,
+            targetMode = room.quietMode,
+            currentSoundState = snapshot
+        )
+        persistAndEmit(next)
+        executeDecision(decision)
+    }
+
+    fun onRoomExited(roomId: Long) = synchronized(lock) {
+        val zoneKey = "room_$roomId"
+        val current = _engineState.value
+        val (next, decision) = stateMachine.onZoneConfirmedExit(current, zoneKey)
+        persistAndEmit(next)
+        executeDecision(decision)
+    }
+
     fun onExternalSoundModeChanged() = synchronized(lock) {
         if (audioController.isLikelySelfChange()) return@synchronized
         val current = _engineState.value

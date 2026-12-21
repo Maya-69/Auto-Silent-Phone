@@ -25,10 +25,20 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             when (event.geofenceTransition) {
                 Geofence.GEOFENCE_TRANSITION_ENTER -> {
                     if (building != null) {
-                        app.zoneCoordinator.onBuildingEntered(building)
+                        val hasRooms = app.roomRepository.getRoomProfilesForBuildingSync(building.id).isNotEmpty()
+                        if (hasRooms) {
+                            app.indoorRoomMonitor.startForBuilding(building)
+                        } else {
+                            app.zoneCoordinator.onBuildingEntered(building)
+                        }
                     }
                 }
                 Geofence.GEOFENCE_TRANSITION_EXIT -> {
+                    val activeRoomId = app.indoorRoomMonitor.status.value.confirmedRoomId
+                    app.indoorRoomMonitor.stop()
+                    if (activeRoomId != null) {
+                        app.zoneCoordinator.onRoomExited(activeRoomId)
+                    }
                     app.zoneCoordinator.onBuildingExited(
                         buildingId = buildingId,
                         fallbackName = building?.name ?: "Saved location"
