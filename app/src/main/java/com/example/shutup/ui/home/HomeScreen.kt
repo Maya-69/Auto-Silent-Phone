@@ -1,5 +1,6 @@
 package com.example.shutup.ui.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -117,21 +118,14 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(BrandOrangeSoft),
+                        .background(PureWhite)
+                        .border(1.dp, CardBorder, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painter = painterResource(
-                            when (defaultQuietMode) {
-                                QuietMode.VIBRATE -> R.drawable.ic_sound_vibrate
-                                QuietMode.SILENT -> R.drawable.ic_sound_silent
-                                QuietMode.DND -> R.drawable.ic_sound_dnd
-                                QuietMode.RING -> R.drawable.ic_sound_ring
-                            }
-                        ),
-                        contentDescription = null,
-                        tint = BrandOrange,
-                        modifier = Modifier.size(22.dp)
+                    Image(
+                        painter = painterResource(R.drawable.ic_mascot),
+                        contentDescription = "ShutUp",
+                        modifier = Modifier.size(34.dp)
                     )
                 }
                 Column {
