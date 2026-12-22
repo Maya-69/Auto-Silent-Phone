@@ -1,0 +1,139 @@
+name: Build and Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag name (e.g., v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure Android API 37 platform is installed
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" || sdkmanager "platforms;android-37"
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Determine release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag_name }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Check if release signing secrets are configured
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and sign release APK
+        if: steps.signing.outputs.enabled == 'true'
+        id: build_release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          UNSIGNED_APK="$(find app/build/outputs/apk/release -name '*unsigned*.apk' -o -name 'app-release.apk' | head -n 1)"
+          if [ -z "$UNSIGNED_APK" ]; then
+            echo "Release APK not found." >&2
+            exit 1
+          fi
+          KEYSTORE_PATH="${RUNNER_TEMP}/release-keystore.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          OUT_APK="ShutUp-${TAG}.apk"
+          "$APKSIGNER" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
+            --out "$OUT_APK" \
+            "$UNSIGNED_APK"
+          "$APKSIGNER" verify --verbose "$OUT_APK"
+          SHA="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+          echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "kind=Signed Release APK" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release-keystore.jks"
+
+      - name: Build installable debug APK (fallback when signing secrets are not set)
+        if: steps.signing.outputs.enabled != 'true'
+        id: build_debug
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          ./gradlew assembleDebug --no-daemon
+          OUT_APK="ShutUp-${TAG}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$OUT_APK"
+          SHA="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+          echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "kind=Debug-signed Installable APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShutUp-${{ steps.meta.outputs.tag }}
+          path: ${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ShutUp ${{ steps.meta.outputs.tag }} (Android 15+)
+          generate_release_notes: true
+          files: ${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}
+          body: |
+            Installable **${{ steps.build_release.outputs.kind || steps.build_debug.outputs.kind }}** for **Android 15+**.
+
+            - **File:** `${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}`
+            - **SHA-256:** `${{ steps.build_release.outputs.sha256 || steps.build_debug.outputs.sha256 }}`
+            - **How to install:** Download the APK on your Android 15+ phone and allow *Install unknown apps* when prompted.
