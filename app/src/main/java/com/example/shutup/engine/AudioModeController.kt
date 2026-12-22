@@ -36,6 +36,26 @@ class AudioModeController(private val context: Context) {
         return elapsed in 0L..SELF_CHANGE_SUPPRESSION_MS
     }
 
+    /**
+     * Checks whether the device's current audio & DND state already matches the given mode,
+     * preventing sticky/redundant system broadcasts from falsely triggering a manual override.
+     */
+    fun matchesMode(mode: QuietMode): Boolean {
+        val am = audioManager ?: return true
+        val nm = notificationManager
+        val hasDndPolicy = nm?.isNotificationPolicyAccessGranted == true
+        val ringer = am.ringerMode
+        val filter = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_ALL
+        val dndActive = hasDndPolicy && filter != NotificationManager.INTERRUPTION_FILTER_ALL
+
+        return when (mode) {
+            QuietMode.RING -> ringer == AudioManager.RINGER_MODE_NORMAL && !dndActive
+            QuietMode.VIBRATE -> ringer == AudioManager.RINGER_MODE_VIBRATE && !dndActive
+            QuietMode.SILENT -> ringer == AudioManager.RINGER_MODE_SILENT
+            QuietMode.DND -> dndActive
+        }
+    }
+
     fun applyMode(mode: QuietMode): Boolean {
         val am = audioManager ?: return false
         val nm = notificationManager
@@ -43,9 +63,12 @@ class AudioModeController(private val context: Context) {
 
         return try {
             markSelfChange()
-            when (mode) {
+            val result = when (mode) {
                 QuietMode.VIBRATE -> {
                     clearZenRuleIfAny(nm)
+                    if (hasDndPolicy && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+                        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                    }
                     am.ringerMode = AudioManager.RINGER_MODE_VIBRATE
                     true
                 }
@@ -53,6 +76,9 @@ class AudioModeController(private val context: Context) {
                 QuietMode.SILENT -> {
                     if (!hasDndPolicy) return false
                     clearZenRuleIfAny(nm)
+                    if (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) {
+                        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                    }
                     am.ringerMode = AudioManager.RINGER_MODE_SILENT
                     true
                 }
@@ -72,6 +98,8 @@ class AudioModeController(private val context: Context) {
                     true
                 }
             }
+            markSelfChange()
+            result
         } catch (_: SecurityException) {
             false
         } catch (_: Exception) {
@@ -157,6 +185,6 @@ class AudioModeController(private val context: Context) {
     }
 
     private companion object {
-        const val SELF_CHANGE_SUPPRESSION_MS = 2500L
+        const val SELF_CHANGE_SUPPRESSION_MS = 3500L
     }
 }

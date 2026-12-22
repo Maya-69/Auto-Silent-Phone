@@ -26,7 +26,8 @@ data class IndoorMonitorStatus(
     val lastConfidence: Float? = null,
     val lastScanApCount: Int = 0,
     val holdingDueToSignalDrop: Boolean = false,
-    val lastCheckedAtMillis: Long? = null
+    val lastCheckedAtMillis: Long? = null,
+    val lastDiagnostic: String? = null
 )
 
 data class CapturedFingerprintResult(
@@ -113,7 +114,11 @@ class IndoorRoomMonitor(
      */
     fun triggerManualCheck() {
         if (monitoringBuildingId == null) return
-        scope.launch { evaluateOnce(motionTriggered = true) }
+        monitorJob?.cancel()
+        monitorJob = scope.launch {
+            evaluateOnce(motionTriggered = true, allowFollowUpScan = true)
+            armMotionGateIfActive()
+        }
     }
 
     /**
@@ -141,13 +146,14 @@ class IndoorRoomMonitor(
         )
     }
 
-    private suspend fun evaluateOnce(motionTriggered: Boolean) {
+    private suspend fun evaluateOnce(motionTriggered: Boolean, allowFollowUpScan: Boolean = true) {
         val buildingId = monitoringBuildingId ?: return
         val profiles = roomRepository.getRoomProfilesForBuildingSync(buildingId)
         if (profiles.isEmpty()) {
             _status.value = _status.value.copy(
                 lastCheckedAtMillis = System.currentTimeMillis(),
-                lastScanApCount = 0
+                lastScanApCount = 0,
+                lastDiagnostic = "No saved rooms in this building"
             )
             return
         }
@@ -164,16 +170,25 @@ class IndoorRoomMonitor(
         val now = System.currentTimeMillis()
         when (result) {
             is RoomMatchResult.Matched -> {
-                val confirmedId = hysteresis.observe(result.room.id)
+                val enabledCount = profiles.count { it.room.enabled && it.fingerprints.isNotEmpty() }
+                val highConfidenceSwitch = result.confidence >= INSTANT_SWITCH_CONFIDENCE || enabledCount == 1
+                var confirmedId = hysteresis.observe(result.room.id)
+
+                if (confirmedId == null && highConfidenceSwitch && sample.isFresh) {
+                    // Fresh high-confidence room match confirms right away instead of waiting for a 2nd walk trigger
+                    confirmedId = hysteresis.observe(result.room.id) ?: result.room.id
+                }
+
                 _status.value = _status.value.copy(
                     lastConfidence = result.confidence,
                     lastScanApCount = sample.readings.size,
                     lastCheckedAtMillis = now,
-                    holdingDueToSignalDrop = false
+                    holdingDueToSignalDrop = false,
+                    lastDiagnostic = sample.diagnosticMessage
                 )
 
-                // If we already confirmed this exact room and confidence is high, gently EMA-adapt drift
-                if (currentRoomId == result.room.id && result.confidence >= 0.72f && selfLearningEnabled()) {
+                // If we already confirmed this exact room and confidence is high on a fresh scan, gently EMA-adapt drift
+                if (currentRoomId == result.room.id && result.confidence >= 0.72f && sample.isFresh && selfLearningEnabled()) {
                     val refMap = profiles.firstOrNull { it.room.id == result.room.id }?.fingerprints
                     if (!refMap.isNullOrEmpty()) {
                         val updated = RoomClassifier.emaUpdateFingerprint(refMap, sample.readings)
@@ -190,10 +205,31 @@ class IndoorRoomMonitor(
                         confirmedRoomName = result.room.name
                     )
                     applyRoomToStateMachine(previousRoomId = currentRoomId, room = result.room)
+                } else if (confirmedId == null && allowFollowUpScan && result.room.id != currentRoomId) {
+                    // Moderate confidence for a new room: take one quick follow-up confirmation scan right away
+                    delay(FOLLOW_UP_CONFIRM_MS)
+                    evaluateOnce(motionTriggered = motionTriggered, allowFollowUpScan = false)
                 }
             }
 
-            is RoomMatchResult.Ambiguous,
+            is RoomMatchResult.Ambiguous -> {
+                if (currentRoomId != null) {
+                    zoneCoordinator.onSignalDropDetected(motionConfirmed = motionTriggered)
+                    _status.value = _status.value.copy(
+                        holdingDueToSignalDrop = true,
+                        lastScanApCount = sample.readings.size,
+                        lastCheckedAtMillis = now,
+                        lastDiagnostic = "Rooms look similar (${result.topRoom.name} / ${result.runnerUpRoom.name})"
+                    )
+                } else {
+                    _status.value = _status.value.copy(
+                        lastScanApCount = sample.readings.size,
+                        lastCheckedAtMillis = now,
+                        lastDiagnostic = "Too close between ${result.topRoom.name} & ${result.runnerUpRoom.name}"
+                    )
+                }
+            }
+
             is RoomMatchResult.SignalDropped -> {
                 // Hold current room state until motion + a valid new zone is confirmed!
                 if (currentRoomId != null) {
@@ -201,12 +237,14 @@ class IndoorRoomMonitor(
                     _status.value = _status.value.copy(
                         holdingDueToSignalDrop = true,
                         lastScanApCount = sample.readings.size,
-                        lastCheckedAtMillis = now
+                        lastCheckedAtMillis = now,
+                        lastDiagnostic = sample.diagnosticMessage ?: result.reason
                     )
                 } else {
                     _status.value = _status.value.copy(
                         lastScanApCount = sample.readings.size,
-                        lastCheckedAtMillis = now
+                        lastCheckedAtMillis = now,
+                        lastDiagnostic = sample.diagnosticMessage ?: result.reason
                     )
                 }
             }
@@ -216,7 +254,8 @@ class IndoorRoomMonitor(
                 _status.value = _status.value.copy(
                     lastConfidence = null,
                     lastScanApCount = sample.readings.size,
-                    lastCheckedAtMillis = now
+                    lastCheckedAtMillis = now,
+                    lastDiagnostic = sample.diagnosticMessage ?: "No matching room fingerprint yet"
                 )
             }
         }
@@ -228,9 +267,9 @@ class IndoorRoomMonitor(
             if (monitoringBuildingId != activeBuilding) return@arm
             monitorJob?.cancel()
             monitorJob = scope.launch {
-                // Short settle delay so the phone stops mid-walk and scans inside the destination room
+                // Short settle delay so you finish stepping into the destination room before scanning
                 delay(SETTLE_AFTER_MOTION_MS)
-                evaluateOnce(motionTriggered = true)
+                evaluateOnce(motionTriggered = true, allowFollowUpScan = true)
                 armMotionGateIfActive()
             }
         }
@@ -245,6 +284,8 @@ class IndoorRoomMonitor(
     }
 
     private companion object {
-        const val SETTLE_AFTER_MOTION_MS = 4500L
+        const val SETTLE_AFTER_MOTION_MS = 2800L
+        const val FOLLOW_UP_CONFIRM_MS = 2500L
+        const val INSTANT_SWITCH_CONFIDENCE = 0.62f
     }
 }

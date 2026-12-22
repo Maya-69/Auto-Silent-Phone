@@ -107,6 +107,11 @@ class ZoneEngineCoordinator(
     fun onExternalSoundModeChanged() = synchronized(lock) {
         if (audioController.isLikelySelfChange()) return@synchronized
         val current = _engineState.value
+        // Ignore sticky/redundant OS broadcasts when the phone is still in the mode ShutUp applied.
+        val appliedMode = current.appliedMode
+        if (current.appliedByShutUp && appliedMode != null && audioController.matchesMode(appliedMode)) {
+            return@synchronized
+        }
         val (next, decision) = stateMachine.onUserManualModeChange(current)
         if (decision != ZoneDecision.NoOp) {
             persistAndEmit(next)
@@ -151,12 +156,22 @@ class ZoneEngineCoordinator(
                     else "Could not restore previous mode"
                 )
             }
+            is ZoneDecision.ApplyDefaultRing -> {
+                val applied = audioController.applyMode(com.example.shutup.platform.QuietMode.RING)
+                repository.recordEvent(
+                    zoneKey = decision.exitedZoneKey,
+                    zoneName = decision.exitedZoneName,
+                    type = QuietEventType.RESTORED_MODE,
+                    detail = if (applied) "Outside zone: switched to Ring (DND off)"
+                    else "Could not switch to Ring (check DND permission)"
+                )
+            }
             is ZoneDecision.PausedByManualOverride -> {
                 repository.recordEvent(
                     zoneKey = decision.zoneKey,
                     zoneName = decision.zoneName,
                     type = QuietEventType.MANUAL_OVERRIDE_PAUSED,
-                    detail = "Paused until you leave and re-enter"
+                    detail = "Paused until you enter another room or exit"
                 )
             }
             is ZoneDecision.HoldState -> Unit
@@ -168,6 +183,7 @@ class ZoneEngineCoordinator(
         repository.putEngineState(KEY_ACTIVE_ZONE, state.activeZoneKey)
         repository.putEngineState(KEY_ACTIVE_NAME, state.activeZoneName)
         repository.putEngineState(KEY_APPLIED, if (state.appliedByShutUp) "1" else "0")
+        repository.putEngineState(KEY_APPLIED_MODE, state.appliedMode?.name)
         repository.putEngineState(KEY_HOLDING, if (state.holdingDueToSignalDrop) "1" else "0")
         repository.putEngineState(KEY_PAUSED_SET, state.pausedZoneKeys.joinToString(","))
         val snap = state.previousSoundState
@@ -192,10 +208,15 @@ class ZoneEngineCoordinator(
             ?.toSet()
             ?: emptySet()
 
+        val appliedMode = repository.getEngineState(KEY_APPLIED_MODE)?.let {
+            com.example.shutup.platform.QuietMode.fromStorageKey(it)
+        }
+
         return ZoneEngineState(
             activeZoneKey = repository.getEngineState(KEY_ACTIVE_ZONE),
             activeZoneName = repository.getEngineState(KEY_ACTIVE_NAME),
             appliedByShutUp = repository.getEngineState(KEY_APPLIED) == "1",
+            appliedMode = appliedMode,
             previousSoundState = prevSnap,
             pausedZoneKeys = paused,
             holdingDueToSignalDrop = repository.getEngineState(KEY_HOLDING) == "1"
@@ -206,6 +227,7 @@ class ZoneEngineCoordinator(
         const val KEY_ACTIVE_ZONE = "active_zone_key"
         const val KEY_ACTIVE_NAME = "active_zone_name"
         const val KEY_APPLIED = "applied_by_shutup"
+        const val KEY_APPLIED_MODE = "applied_mode"
         const val KEY_HOLDING = "holding_signal_drop"
         const val KEY_PAUSED_SET = "paused_zone_keys"
         const val KEY_PREV_SNAPSHOT = "prev_sound_snapshot"

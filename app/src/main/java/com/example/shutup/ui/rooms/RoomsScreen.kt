@@ -115,10 +115,11 @@ fun RoomsScreen(
         )
 
         if (segmentIndex == 0) {
-            if (indoorStatus.isMonitoring) {
+            if (indoorStatus.isMonitoring || rooms.isNotEmpty()) {
+                val active = indoorStatus.isMonitoring
                 ShutUpCard(
-                    containerColor = BrandTealSoft,
-                    borderColor = BrandTeal.copy(alpha = 0.25f),
+                    containerColor = if (active) BrandTealSoft else BrandAmberSoft,
+                    borderColor = if (active) BrandTeal.copy(alpha = 0.25f) else BrandAmber.copy(alpha = 0.3f),
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Row(
@@ -127,29 +128,50 @@ fun RoomsScreen(
                     ) {
                         PastelIconBadge(
                             iconRes = R.drawable.ic_wifi,
-                            containerColor = BrandTeal,
+                            containerColor = if (active) BrandTeal else BrandAmberDeep,
                             size = 38.dp
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when {
+                                    !active -> "Room Monitor Paused"
                                     indoorStatus.holdingDueToSignalDrop -> "Holding Room State"
                                     indoorStatus.confirmedRoomName != null -> "In ${indoorStatus.confirmedRoomName}"
                                     else -> "Monitoring Building"
                                 },
                                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
                             )
+                            val subText = if (!active) {
+                                "Tap Check to scan Wi-Fi & resume inside your building."
+                            } else {
+                                buildString {
+                                    append("Last scan: ${indoorStatus.lastScanApCount} APs")
+                                    indoorStatus.lastConfidence?.let { append(" • ${(it * 100).toInt()}% match") }
+                                }
+                            }
                             Text(
-                                text = "Last scan: ${indoorStatus.lastScanApCount} APs" +
-                                    (indoorStatus.lastConfidence?.let { " • ${(it * 100).toInt()}% match" } ?: ""),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, color = BrandTealDeep)
+                                text = subText,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 12.sp,
+                                    color = if (active) BrandTealDeep else BrandAmberDeep
+                                )
                             )
+                            indoorStatus.lastDiagnostic?.takeIf { it.isNotBlank() && active }?.let { diag ->
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = diag,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 11.sp,
+                                        color = BrandAmberDeep
+                                    )
+                                )
+                            }
                         }
                         StatusPill(
-                            text = "Check",
+                            text = if (active) "Check" else "Start",
                             containerColor = PureWhite,
-                            contentColor = BrandTealDeep,
+                            contentColor = if (active) BrandTealDeep else BrandAmberDeep,
                             modifier = Modifier.clickable(onClick = onCheckRoomNow)
                         )
                     }

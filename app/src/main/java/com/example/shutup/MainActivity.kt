@@ -388,8 +388,20 @@ fun ShutUpApp() {
                                     showMessage("Room removed.")
                                 },
                                 onCheckRoomNow = {
-                                    app.indoorRoomMonitor.triggerManualCheck()
-                                    showMessage("Checking nearby Wi-Fi APs...")
+                                    if (indoorStatus.isMonitoring) {
+                                        app.indoorRoomMonitor.triggerManualCheck()
+                                        showMessage("Checking nearby Wi-Fi APs...")
+                                    } else {
+                                        val targetBuilding = rooms.firstOrNull()?.buildingId?.let { bId ->
+                                            buildings.firstOrNull { it.id == bId && it.enabled }
+                                        } ?: buildings.firstOrNull { it.enabled }
+                                        if (targetBuilding != null) {
+                                            app.indoorRoomMonitor.startForBuilding(targetBuilding)
+                                            showMessage("Started Wi-Fi check for \"${targetBuilding.name}\".")
+                                        } else {
+                                            showMessage("Save and enable a building first.")
+                                        }
+                                    }
                                 }
                             )
 

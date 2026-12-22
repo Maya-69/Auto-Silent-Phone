@@ -17,7 +17,9 @@ data class WifiApReading(
 data class IndoorScanSample(
     val readings: List<WifiApReading>,
     val pressureHpa: Float? = null,
-    val timestampMillis: Long = System.currentTimeMillis()
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val isFresh: Boolean = true,
+    val diagnosticMessage: String? = null
 )
 
 sealed interface RoomMatchResult {
@@ -49,10 +51,10 @@ sealed interface RoomMatchResult {
  */
 class RoomClassifier(
     private val minSharedApRatio: Float = 0.25f,
-    private val maxDistanceDbm: Float = 16.0f,
-    private val minConfidence: Float = 0.45f,
+    private val maxDistanceDbm: Float = 20.0f,
+    private val minConfidence: Float = 0.40f,
     private val minTieMargin: Float = 0.08f,
-    private val floorPressureThresholdHpa: Float = 0.55f,
+    private val floorPressureThresholdHpa: Float = 0.90f,
     private val missingFloorDbm: Float = -95f
 ) {
 
@@ -83,6 +85,10 @@ class RoomClassifier(
             val overlapRatio: Float
         )
 
+        // Only apply barometer floor penalties when saved rooms span multiple floors,
+        // so normal weather/AC drift never penalizes same-floor rooms.
+        val hasMultipleFloors = enabledProfiles.map { it.room.floorNumber }.distinct().size > 1
+
         val scored = enabledProfiles.mapNotNull { profile ->
             val fp = profile.fingerprints
             val sharedBssids = fp.keys.intersect(liveByBssid.keys)
@@ -104,11 +110,11 @@ class RoomClassifier(
                 weightSum += weight
             }
 
-            // Penalize strongly expected APs that disappeared in this room scan
+            // Penalize strongly expected APs that disappeared in this room scan (gentle weight so 1 dropped 5 GHz AP won't break a match)
             for ((bssid, refRssi) in fp) {
-                if (bssid in liveByBssid || refRssi < -78f) continue
+                if (bssid in liveByBssid || refRssi < -76f) continue
                 val diff = (missingFloorDbm - refRssi).toDouble()
-                val weight = 0.65 * signalWeight(refRssi)
+                val weight = 0.45 * signalWeight(refRssi)
                 weightedSqSum += weight * diff * diff
                 weightSum += weight
             }
@@ -116,13 +122,15 @@ class RoomClassifier(
             if (weightSum <= 0.0) return@mapNotNull null
             var rmseDbm = sqrt(weightedSqSum / weightSum).toFloat()
 
-            // Barometer floor differentiation (soft penalty so weather drift never hard-locks)
-            val refPressure = profile.room.pressureHpa
-            val livePressure = sample.pressureHpa
-            if (refPressure != null && livePressure != null) {
-                val deltaHpa = abs(livePressure - refPressure)
-                if (deltaHpa > floorPressureThresholdHpa) {
-                    rmseDbm += 10.0f
+            // Barometer floor differentiation (only when multiple floors exist)
+            if (hasMultipleFloors) {
+                val refPressure = profile.room.pressureHpa
+                val livePressure = sample.pressureHpa
+                if (refPressure != null && livePressure != null) {
+                    val deltaHpa = abs(livePressure - refPressure)
+                    if (deltaHpa > floorPressureThresholdHpa) {
+                        rmseDbm += 10.0f
+                    }
                 }
             }
 

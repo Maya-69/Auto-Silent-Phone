@@ -7,6 +7,7 @@ data class ZoneEngineState(
     val activeZoneKey: String? = null,
     val activeZoneName: String? = null,
     val appliedByShutUp: Boolean = false,
+    val appliedMode: QuietMode? = null,
     val previousSoundState: SoundStateSnapshot? = null,
     val pausedZoneKeys: Set<String> = emptySet(),
     val holdingDueToSignalDrop: Boolean = false
@@ -28,6 +29,11 @@ sealed interface ZoneDecision {
         val snapshotToRestore: SoundStateSnapshot
     ) : ZoneDecision
 
+    data class ApplyDefaultRing(
+        val exitedZoneKey: String,
+        val exitedZoneName: String
+    ) : ZoneDecision
+
     data class PausedByManualOverride(
         val zoneKey: String,
         val zoneName: String
@@ -42,9 +48,10 @@ sealed interface ZoneDecision {
 
 /**
  * Pure Kotlin state machine enforcing:
- * 1. Safe pre-entry sound state snapshot & restore.
- * 2. Manual override pauses automation for that room/zone until exit & re-entry.
+ * 1. Entering a saved room/building applies its configured mode (Vibrate/Silent/DND/Ring).
+ * 2. Manual override pauses automation for that room/zone until entering another room or leaving the zone.
  * 3. Signal/router drop holds the current room state until motion + a valid new zone is confirmed.
+ * 4. Exiting any zone outside saved areas always applies default Ring mode (no DND).
  */
 class ZoneStateMachine {
 
@@ -55,7 +62,7 @@ class ZoneStateMachine {
         targetMode: QuietMode,
         currentSoundState: SoundStateSnapshot
     ): Pair<ZoneEngineState, ZoneDecision> {
-        // Respect manual override until the user leaves and re-enters this zone.
+        // Respect manual override until the user enters another room or exits the zone.
         if (zoneKey in state.pausedZoneKeys) {
             return state.copy(
                 activeZoneKey = zoneKey,
@@ -64,8 +71,8 @@ class ZoneStateMachine {
             ) to ZoneDecision.NoOp
         }
 
-        // Already actively applied for this exact zone.
-        if (state.activeZoneKey == zoneKey && state.appliedByShutUp) {
+        // Already actively applied this exact mode for this exact zone.
+        if (state.activeZoneKey == zoneKey && state.appliedByShutUp && state.appliedMode == targetMode) {
             return state.copy(holdingDueToSignalDrop = false) to ZoneDecision.NoOp
         }
 
@@ -74,6 +81,7 @@ class ZoneStateMachine {
             activeZoneKey = zoneKey,
             activeZoneName = zoneName,
             appliedByShutUp = true,
+            appliedMode = targetMode,
             previousSoundState = snapshotToSave,
             holdingDueToSignalDrop = false
         )
@@ -92,6 +100,7 @@ class ZoneStateMachine {
         val zoneName = state.activeZoneName ?: zoneKey
         val nextState = state.copy(
             appliedByShutUp = false,
+            appliedMode = null,
             previousSoundState = null,
             pausedZoneKeys = state.pausedZoneKeys + zoneKey
         )
@@ -133,27 +142,21 @@ class ZoneStateMachine {
         }
 
         val zoneName = state.activeZoneName ?: exitedZoneKey
-        val snapshot = state.previousSoundState
-        val shouldRestore = state.appliedByShutUp && snapshot != null
-
         val nextState = state.copy(
             activeZoneKey = null,
             activeZoneName = null,
             appliedByShutUp = false,
+            appliedMode = null,
             previousSoundState = null,
             pausedZoneKeys = clearedPaused,
             holdingDueToSignalDrop = false
         )
 
-        return if (shouldRestore) {
-            nextState to ZoneDecision.RestorePrevious(
-                exitedZoneKey = exitedZoneKey,
-                exitedZoneName = zoneName,
-                snapshotToRestore = snapshot
-            )
-        } else {
-            nextState to ZoneDecision.NoOp
-        }
+        // Exiting outside any saved zone always restores default Ring mode (DND off).
+        return nextState to ZoneDecision.ApplyDefaultRing(
+            exitedZoneKey = exitedZoneKey,
+            exitedZoneName = zoneName
+        )
     }
 
     /**

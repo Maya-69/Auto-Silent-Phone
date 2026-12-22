@@ -135,4 +135,23 @@ class RoomClassifierTest {
         )
         assertEquals(-52f, updated["aa:01"]!!, 0.01f)
     }
+
+    @Test
+    fun weatherPressureDriftDoesNotBreakSameFloorMatch() {
+        val room1 = RoomProfile(
+            room = RoomZone(id = 31L, buildingId = 10L, floorNumber = 1, name = "Bedroom", pressureHpa = 1012.0f),
+            fingerprints = mapOf("aa:11" to -48f, "aa:22" to -66f)
+        )
+        val room2 = RoomProfile(
+            room = RoomZone(id = 32L, buildingId = 10L, floorNumber = 1, name = "Hall", pressureHpa = 1012.0f),
+            fingerprints = mapOf("aa:11" to -68f, "aa:22" to -49f)
+        )
+        val driftedSample = IndoorScanSample(
+            readings = listOf(WifiApReading("aa:11", rssiDbm = -50), WifiApReading("aa:22", rssiDbm = -67)),
+            pressureHpa = 1015.0f // 3 hPa weather change on the same floor
+        )
+        val result = classifier.classify(driftedSample, listOf(room1, room2), currentlyInsideRoom = true)
+        assertTrue(result is RoomMatchResult.Matched)
+        assertEquals(31L, (result as RoomMatchResult.Matched).room.id)
+    }
 }

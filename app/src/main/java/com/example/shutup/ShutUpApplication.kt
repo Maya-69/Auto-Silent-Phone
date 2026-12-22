@@ -69,6 +69,28 @@ class ShutUpApplication : Application() {
         }
         ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         ringerReceiver = receiver
+
+        // Resume Tier 2 room monitoring after process death if we were already inside a building with rooms.
+        resumeIndoorMonitorIfInsideBuilding()
+    }
+
+    private fun resumeIndoorMonitorIfInsideBuilding() {
+        val activeKey = zoneCoordinator.engineState.value.activeZoneKey ?: return
+        val building = when {
+            activeKey.startsWith("building_") -> {
+                activeKey.removePrefix("building_").toLongOrNull()?.let { repository.getBuildingByIdSync(it) }
+            }
+            activeKey.startsWith("room_") -> {
+                val roomId = activeKey.removePrefix("room_").toLongOrNull() ?: return
+                val buildingId = roomRepository.rooms.value.firstOrNull { it.id == roomId }?.buildingId ?: return
+                repository.getBuildingByIdSync(buildingId)
+            }
+            else -> null
+        } ?: return
+
+        if (building.enabled && roomRepository.getRoomProfilesForBuildingSync(building.id).isNotEmpty()) {
+            indoorRoomMonitor.startForBuilding(building)
+        }
     }
 
     override fun onTerminate() {

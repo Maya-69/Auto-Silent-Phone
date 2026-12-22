@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.wifi.WifiManager
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.example.shutup.domain.classifier.IndoorScanSample
 import com.example.shutup.domain.classifier.WifiApReading
@@ -17,8 +19,8 @@ import kotlin.coroutines.resume
 
 /**
  * Battery-friendly single-shot Multi-AP Wi-Fi RSSI scanner.
- * Respects Android scan throttling gracefully by falling back to cached OS scan results
- * instead of busy-looping or polling.
+ * Reports actionable diagnostics (Wi-Fi off, Location off, missing permission, OS scan throttle)
+ * and respects Android scan throttling gracefully instead of busy-looping.
  */
 class WifiRssiSignalProvider(
     private val context: Context
@@ -28,23 +30,61 @@ class WifiRssiSignalProvider(
 
     private val appContext = context.applicationContext
     private val wifiManager = appContext.getSystemService(WifiManager::class.java)
+    private val locationManager = appContext.getSystemService(LocationManager::class.java)
 
     val supportsWifiRtt: Boolean
         get() = appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_RTT)
 
     override suspend fun scanOnce(pressureHpa: Float?): IndoorScanSample {
-        val wm = wifiManager ?: return IndoorScanSample(emptyList(), pressureHpa)
+        val wm = wifiManager ?: return IndoorScanSample(
+            readings = emptyList(),
+            pressureHpa = pressureHpa,
+            isFresh = false,
+            diagnosticMessage = "Wi-Fi unavailable on this device"
+        )
         if (!hasWifiScanPermission()) {
-            return IndoorScanSample(emptyList(), pressureHpa)
+            return IndoorScanSample(
+                readings = emptyList(),
+                pressureHpa = pressureHpa,
+                isFresh = false,
+                diagnosticMessage = "Grant Precise Location & Nearby Wi-Fi"
+            )
+        }
+        if (locationManager?.isLocationEnabled == false) {
+            return IndoorScanSample(
+                readings = emptyList(),
+                pressureHpa = pressureHpa,
+                isFresh = false,
+                diagnosticMessage = "Turn on Location Services for Wi-Fi scans"
+            )
+        }
+        if (!runCatching { wm.isWifiEnabled }.getOrDefault(true)) {
+            return IndoorScanSample(
+                readings = emptyList(),
+                pressureHpa = pressureHpa,
+                isFresh = false,
+                diagnosticMessage = "Wi-Fi is turned off"
+            )
         }
 
-        // Request a single scan; if OS throttling blocks it, use the latest cached results immediately.
+        // Request a single scan; if OS throttling blocks it, fall back to latest cached results
+        // and clearly report freshness so the user knows why a room switch might wait.
         val receivedFresh = triggerSingleScan(wm)
-        val readings = readCurrentResults(wm)
+        val (readings, newestAgeSec) = readCurrentResultsWithAge(wm)
+        val isFresh = receivedFresh || (newestAgeSec != null && newestAgeSec <= FRESH_CACHE_MAX_AGE_SEC)
+        val diagnostic = when {
+            readings.isEmpty() -> "No Wi-Fi APs visible right now"
+            !isFresh && newestAgeSec != null -> "Cached Wi-Fi (${newestAgeSec}s old • OS throttled)"
+            !receivedFresh -> "Using recent Wi-Fi cache"
+            else -> null
+        }
+
         return IndoorScanSample(
             readings = readings,
             pressureHpa = pressureHpa,
-            timestampMillis = if (receivedFresh) System.currentTimeMillis() else System.currentTimeMillis()
+            timestampMillis = System.currentTimeMillis(),
+            isFresh = isFresh,
+            diagnosticMessage = diagnostic
         )
     }
 
@@ -91,18 +131,21 @@ class WifiRssiSignalProvider(
 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
-    private fun readCurrentResults(wm: WifiManager): List<WifiApReading> = runCatching {
-        wm.scanResults
-            .filter { !it.BSSID.isNullOrBlank() }
-            .map { result ->
-                WifiApReading(
-                    bssid = result.BSSID.lowercase(),
-                    ssid = result.wifiSsid?.toString()?.trim('"')?.takeIf { it.isNotEmpty() },
-                    rssiDbm = result.level,
-                    frequencyMhz = result.frequency
-                )
-            }
-    }.getOrDefault(emptyList())
+    private fun readCurrentResultsWithAge(wm: WifiManager): Pair<List<WifiApReading>, Long?> = runCatching {
+        val raw = wm.scanResults.filter { !it.BSSID.isNullOrBlank() }
+        val nowUs = SystemClock.elapsedRealtimeNanos() / 1000L
+        val newestUs = raw.maxOfOrNull { it.timestamp }
+        val ageSec = newestUs?.let { ((nowUs - it).coerceAtLeast(0L)) / 1_000_000L }
+        val readings = raw.map { result ->
+            WifiApReading(
+                bssid = result.BSSID.lowercase(),
+                ssid = result.wifiSsid?.toString()?.trim('"')?.takeIf { it.isNotEmpty() },
+                rssiDbm = result.level,
+                frequencyMhz = result.frequency
+            )
+        }
+        readings to ageSec
+    }.getOrDefault(emptyList<WifiApReading>() to null)
 
     private fun hasWifiScanPermission(): Boolean {
         val fine = ContextCompat.checkSelfPermission(
@@ -117,6 +160,7 @@ class WifiRssiSignalProvider(
     }
 
     private companion object {
-        const val SCAN_TIMEOUT_MS = 4000L
+        const val SCAN_TIMEOUT_MS = 4500L
+        const val FRESH_CACHE_MAX_AGE_SEC = 45L
     }
 }

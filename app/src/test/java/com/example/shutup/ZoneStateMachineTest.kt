@@ -16,27 +16,29 @@ class ZoneStateMachineTest {
     private val normalSound = SoundStateSnapshot(ringerMode = 2, interruptionFilter = 1)
 
     @Test
-    fun enterAppliesModeAndExitRestoresPrevious() {
+    fun enterAppliesModeAndExitAlwaysAppliesDefaultRing() {
         val (enteredState, enterDecision) = machine.onZoneConfirmedEnter(
             state = ZoneEngineState(),
             zoneKey = "building_1",
             zoneName = "Library",
             targetMode = QuietMode.VIBRATE,
-            currentSoundState = normalSound
+            currentSoundState = SoundStateSnapshot(ringerMode = 1, interruptionFilter = 2)
         )
         assertTrue(enterDecision is ZoneDecision.ApplyMode)
         assertEquals(QuietMode.VIBRATE, (enterDecision as ZoneDecision.ApplyMode).mode)
+        assertEquals(QuietMode.VIBRATE, enteredState.appliedMode)
         assertTrue(enteredState.appliedByShutUp)
 
         val (exitedState, exitDecision) = machine.onZoneConfirmedExit(enteredState, "building_1")
-        assertTrue(exitDecision is ZoneDecision.RestorePrevious)
-        assertEquals(normalSound, (exitDecision as ZoneDecision.RestorePrevious).snapshotToRestore)
+        assertTrue(exitDecision is ZoneDecision.ApplyDefaultRing)
+        assertEquals("building_1", (exitDecision as ZoneDecision.ApplyDefaultRing).exitedZoneKey)
         assertEquals(null, exitedState.activeZoneKey)
+        assertEquals(null, exitedState.appliedMode)
         assertFalse(exitedState.appliedByShutUp)
     }
 
     @Test
-    fun manualOverridePausesUntilExitAndReenter() {
+    fun manualOverrideHoldsInSameRoomUntilOtherRoomOrZoneExit() {
         val (enteredState, _) = machine.onZoneConfirmedEnter(
             state = ZoneEngineState(),
             zoneKey = "room_42",
@@ -48,6 +50,7 @@ class ZoneStateMachineTest {
         val (pausedState, pauseDecision) = machine.onUserManualModeChange(enteredState)
         assertTrue(pauseDecision is ZoneDecision.PausedByManualOverride)
         assertFalse(pausedState.appliedByShutUp)
+        assertEquals(null, pausedState.appliedMode)
         assertTrue("room_42" in pausedState.pausedZoneKeys)
 
         // Re-evaluating the same room must stay paused
@@ -60,9 +63,9 @@ class ZoneStateMachineTest {
         )
         assertEquals(ZoneDecision.NoOp, recheckDecision)
 
-        // Exiting after manual override must NOT clobber user's choice, and clears pause
+        // Going outside any zone clears the pause AND applies default Ring mode (DND off)
         val (exitedState, exitDecision) = machine.onZoneConfirmedExit(pausedState, "room_42")
-        assertEquals(ZoneDecision.NoOp, exitDecision)
+        assertTrue(exitDecision is ZoneDecision.ApplyDefaultRing)
         assertFalse("room_42" in exitedState.pausedZoneKeys)
 
         // Re-entering later resumes automation cleanly
