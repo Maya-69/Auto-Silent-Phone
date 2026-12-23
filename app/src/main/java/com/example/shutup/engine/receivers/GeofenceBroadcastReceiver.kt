@@ -35,12 +35,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 }
                 Geofence.GEOFENCE_TRANSITION_EXIT -> {
                     val activeRoomId = app.indoorRoomMonitor.stopIfMonitoringBuilding(buildingId)
-                    if (activeRoomId != null) {
-                        app.zoneCoordinator.onRoomExited(activeRoomId)
-                    }
                     app.zoneCoordinator.onBuildingExited(
                         buildingId = buildingId,
-                        fallbackName = building?.name ?: "Saved location"
+                        fallbackName = building?.name ?: "Saved location",
+                        exitedRoomId = activeRoomId
                     )
                 }
             }

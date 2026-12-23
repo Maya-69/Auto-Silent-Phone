@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.asStateFlow
 class ZoneEngineCoordinator(
     private val repository: ShutUpRepository,
     private val audioController: AudioModeController,
+    private val defaultAppModeProvider: () -> com.example.shutup.platform.QuietMode = {
+        com.example.shutup.platform.QuietMode.RING
+    },
     private val stateMachine: ZoneStateMachine = ZoneStateMachine()
 ) {
     private val lock = Any()
@@ -46,24 +49,71 @@ class ZoneEngineCoordinator(
         executeDecision(decision)
     }
 
-    fun onBuildingExited(buildingId: Long, fallbackName: String = "Saved location") = synchronized(lock) {
+    fun onBuildingExited(
+        buildingId: Long,
+        fallbackName: String = "Saved location",
+        exitedRoomId: Long? = null
+    ) = synchronized(lock) {
         val zoneKey = "building_$buildingId"
+        val roomKey = exitedRoomId?.let { "room_$it" }
         val current = _engineState.value
-        val (next, decision) = stateMachine.onZoneConfirmedExit(current, zoneKey)
+        val (next, decision) = stateMachine.onBuildingFullyExited(
+            state = current,
+            buildingZoneKey = zoneKey,
+            roomZoneKey = roomKey,
+            fallbackZoneName = fallbackName,
+            appDefaultMode = defaultAppModeProvider()
+        )
         persistAndEmit(next)
         repository.recordEvent(
             zoneKey = zoneKey,
             zoneName = current.activeZoneName ?: fallbackName,
             type = QuietEventType.EXITED_BUILDING,
-            detail = "Automation reset for this zone"
+            detail = "Left zone; applying app default (${defaultAppModeProvider().displayName})"
         )
         executeDecision(decision)
     }
 
-    fun onRoomEntered(room: com.example.shutup.domain.model.RoomZone) = synchronized(lock) {
+    /**
+     * When the user leaves a mapped room (or enters a building outside any mapped room),
+     * switch smoothly to that building's default sound mode (e.g., College -> Vibrate, Home -> Ring).
+     */
+    fun onLeftRoomToBuildingDefault(
+        exitedRoomId: Long?,
+        building: BuildingZone
+    ) = synchronized(lock) {
+        if (!building.enabled) return@synchronized
+        var current = _engineState.value
+        if (exitedRoomId != null) {
+            val cleared = stateMachine.clearPausedZone(current, "room_$exitedRoomId")
+            if (cleared !== current) {
+                current = cleared
+                persistAndEmit(current)
+            }
+        }
+        val snapshot = audioController.currentSnapshot()
+        val (next, decision) = stateMachine.onZoneConfirmedEnter(
+            state = current,
+            zoneKey = building.geofenceRequestId,
+            zoneName = building.name,
+            targetMode = building.quietMode,
+            currentSoundState = snapshot
+        )
+        persistAndEmit(next)
+        executeDecision(decision)
+    }
+
+    fun onRoomEntered(room: com.example.shutup.domain.model.RoomZone, parentBuildingId: Long? = null) = synchronized(lock) {
         if (!room.enabled) return@synchronized
+        var current = _engineState.value
+        if (parentBuildingId != null) {
+            val cleared = stateMachine.clearPausedZone(current, "building_$parentBuildingId")
+            if (cleared !== current) {
+                current = cleared
+                persistAndEmit(current)
+            }
+        }
         val zoneKey = "room_${room.id}"
-        val current = _engineState.value
         val snapshot = audioController.currentSnapshot()
         val (next, decision) = stateMachine.onZoneConfirmedEnter(
             state = current,
@@ -76,10 +126,28 @@ class ZoneEngineCoordinator(
         executeDecision(decision)
     }
 
-    fun onRoomExited(roomId: Long) = synchronized(lock) {
+    fun onRoomExited(roomId: Long, fallbackBuilding: BuildingZone? = null) = synchronized(lock) {
         val zoneKey = "room_$roomId"
         val current = _engineState.value
-        val (next, decision) = stateMachine.onZoneConfirmedExit(current, zoneKey)
+        if (fallbackBuilding != null && fallbackBuilding.enabled) {
+            val cleared = stateMachine.clearPausedZone(current, zoneKey)
+            val snapshot = audioController.currentSnapshot()
+            val (next, decision) = stateMachine.onZoneConfirmedEnter(
+                state = cleared,
+                zoneKey = fallbackBuilding.geofenceRequestId,
+                zoneName = fallbackBuilding.name,
+                targetMode = fallbackBuilding.quietMode,
+                currentSoundState = snapshot
+            )
+            persistAndEmit(next)
+            executeDecision(decision)
+            return@synchronized
+        }
+        val (next, decision) = stateMachine.onZoneConfirmedExit(
+            state = current,
+            exitedZoneKey = zoneKey,
+            appDefaultMode = defaultAppModeProvider()
+        )
         persistAndEmit(next)
         executeDecision(decision)
     }
@@ -156,14 +224,14 @@ class ZoneEngineCoordinator(
                     else "Could not restore previous mode"
                 )
             }
-            is ZoneDecision.ApplyDefaultRing -> {
-                val applied = audioController.applyMode(com.example.shutup.platform.QuietMode.RING)
+            is ZoneDecision.ApplyAppDefault -> {
+                val applied = audioController.applyMode(decision.mode)
                 repository.recordEvent(
                     zoneKey = decision.exitedZoneKey,
                     zoneName = decision.exitedZoneName,
                     type = QuietEventType.RESTORED_MODE,
-                    detail = if (applied) "Outside zone: switched to Ring (DND off)"
-                    else "Could not switch to Ring (check DND permission)"
+                    detail = if (applied) "Outside zone: switched to app default (${decision.mode.displayName})"
+                    else "Could not switch to ${decision.mode.displayName} (check DND permission)"
                 )
             }
             is ZoneDecision.PausedByManualOverride -> {

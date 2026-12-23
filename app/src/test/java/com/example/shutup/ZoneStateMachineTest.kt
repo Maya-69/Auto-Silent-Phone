@@ -16,7 +16,7 @@ class ZoneStateMachineTest {
     private val normalSound = SoundStateSnapshot(ringerMode = 2, interruptionFilter = 1)
 
     @Test
-    fun enterAppliesModeAndExitAlwaysAppliesDefaultRing() {
+    fun enterAppliesModeAndExitAlwaysAppliesAppDefault() {
         val (enteredState, enterDecision) = machine.onZoneConfirmedEnter(
             state = ZoneEngineState(),
             zoneKey = "building_1",
@@ -29,9 +29,13 @@ class ZoneStateMachineTest {
         assertEquals(QuietMode.VIBRATE, enteredState.appliedMode)
         assertTrue(enteredState.appliedByShutUp)
 
-        val (exitedState, exitDecision) = machine.onZoneConfirmedExit(enteredState, "building_1")
-        assertTrue(exitDecision is ZoneDecision.ApplyDefaultRing)
-        assertEquals("building_1", (exitDecision as ZoneDecision.ApplyDefaultRing).exitedZoneKey)
+        val (exitedState, exitDecision) = machine.onZoneConfirmedExit(
+            state = enteredState,
+            exitedZoneKey = "building_1",
+            appDefaultMode = QuietMode.RING
+        )
+        assertTrue(exitDecision is ZoneDecision.ApplyAppDefault)
+        assertEquals(QuietMode.RING, (exitDecision as ZoneDecision.ApplyAppDefault).mode)
         assertEquals(null, exitedState.activeZoneKey)
         assertEquals(null, exitedState.appliedMode)
         assertFalse(exitedState.appliedByShutUp)
@@ -63,9 +67,14 @@ class ZoneStateMachineTest {
         )
         assertEquals(ZoneDecision.NoOp, recheckDecision)
 
-        // Going outside any zone clears the pause AND applies default Ring mode (DND off)
-        val (exitedState, exitDecision) = machine.onZoneConfirmedExit(pausedState, "room_42")
-        assertTrue(exitDecision is ZoneDecision.ApplyDefaultRing)
+        // Going outside any zone clears the pause AND applies the app default mode
+        val (exitedState, exitDecision) = machine.onZoneConfirmedExit(
+            state = pausedState,
+            exitedZoneKey = "room_42",
+            appDefaultMode = QuietMode.VIBRATE
+        )
+        assertTrue(exitDecision is ZoneDecision.ApplyAppDefault)
+        assertEquals(QuietMode.VIBRATE, (exitDecision as ZoneDecision.ApplyAppDefault).mode)
         assertFalse("room_42" in exitedState.pausedZoneKeys)
 
         // Re-entering later resumes automation cleanly
@@ -77,6 +86,29 @@ class ZoneStateMachineTest {
             currentSoundState = normalSound
         )
         assertTrue(reenterDecision is ZoneDecision.ApplyMode)
+    }
+
+    @Test
+    fun buildingFullExitAtomicallyClearsRoomAndBuildingToAppDefault() {
+        val (inRoom, _) = machine.onZoneConfirmedEnter(
+            state = ZoneEngineState(),
+            zoneKey = "room_9",
+            zoneName = "Seminar Hall",
+            targetMode = QuietMode.DND,
+            currentSoundState = normalSound
+        )
+        val (pausedInRoom, _) = machine.onUserManualModeChange(inRoom)
+        val (exited, decision) = machine.onBuildingFullyExited(
+            state = pausedInRoom,
+            buildingZoneKey = "building_3",
+            roomZoneKey = "room_9",
+            fallbackZoneName = "College",
+            appDefaultMode = QuietMode.RING
+        )
+        assertTrue(decision is ZoneDecision.ApplyAppDefault)
+        assertEquals(QuietMode.RING, (decision as ZoneDecision.ApplyAppDefault).mode)
+        assertTrue(exited.pausedZoneKeys.isEmpty())
+        assertEquals(null, exited.activeZoneKey)
     }
 
     @Test

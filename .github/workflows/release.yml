@@ -1,21 +1,30 @@
-name: Build and Release APK
+name: Build, Release APK & Deploy Pages
 
 on:
   push:
     tags:
       - "v*"
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag name (e.g., v1.0.0)"
+        description: "Release tag name (e.g., v0.1.0)"
         required: true
-        default: "v1.0.0"
+        default: "v0.1.0"
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-and-release
+  cancel-in-progress: false
 
 jobs:
   release-apk:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
@@ -95,9 +104,13 @@ jobs:
             --out "$OUT_APK" \
             "$UNSIGNED_APK"
           "$APKSIGNER" verify --verbose "$OUT_APK"
-          SHA="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+          SHA="$(sha256sum "$OUT_APK" | awk '{print toupper($1)}')"
+          SIZE="$(stat -c%s "$OUT_APK")"
+          printf '%s  %s\n' "$SHA" "$OUT_APK" > "${OUT_APK}.sha256"
           echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "sha_file=${OUT_APK}.sha256" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=${SIZE}" >> "$GITHUB_OUTPUT"
           echo "kind=Signed Release APK" >> "$GITHUB_OUTPUT"
 
       - name: Clean up temporary keystore
@@ -113,16 +126,48 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           OUT_APK="ShutUp-${TAG}-debug.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$OUT_APK"
-          SHA="$(sha256sum "$OUT_APK" | awk '{print $1}')"
+          SHA="$(sha256sum "$OUT_APK" | awk '{print toupper($1)}')"
+          SIZE="$(stat -c%s "$OUT_APK")"
+          printf '%s  %s\n' "$SHA" "$OUT_APK" > "${OUT_APK}.sha256"
           echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "sha_file=${OUT_APK}.sha256" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA}" >> "$GITHUB_OUTPUT"
-          echo "kind=Debug-signed Installable APK" >> "$GITHUB_OUTPUT"
+          echo "size_bytes=${SIZE}" >> "$GITHUB_OUTPUT"
+          echo "kind=Debug-signed APK" >> "$GITHUB_OUTPUT"
+
+      - name: Generate docs/release.json for GitHub Pages
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          APK_NAME: ${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}
+          SHA256: ${{ steps.build_release.outputs.sha256 || steps.build_debug.outputs.sha256 }}
+          SIZE_BYTES: ${{ steps.build_release.outputs.size_bytes || steps.build_debug.outputs.size_bytes }}
+          KIND: ${{ steps.build_release.outputs.kind || steps.build_debug.outputs.kind }}
+          REPO: ${{ github.repository }}
+        run: |
+          PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          SIZE_MB="$(awk -v b="$SIZE_BYTES" 'BEGIN { printf "%.2f MB", b / 1048576 }')"
+          cat > docs/release.json <<EOF
+          {
+            "version": "${TAG}",
+            "fileName": "${APK_NAME}",
+            "downloadUrl": "https://github.com/${REPO}/releases/download/${TAG}/${APK_NAME}",
+            "releaseUrl": "https://github.com/${REPO}/releases/tag/${TAG}",
+            "sha256": "${SHA256}",
+            "sizeBytes": ${SIZE_BYTES},
+            "sizeLabel": "${SIZE_MB}",
+            "publishedAt": "${PUBLISHED_AT}",
+            "kind": "${KIND}",
+            "minAndroid": "Android 15+"
+          }
+          EOF
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ShutUp-${{ steps.meta.outputs.tag }}
-          path: ${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}
+          path: |
+            ${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}
+            ${{ steps.build_release.outputs.sha_file || steps.build_debug.outputs.sha_file }}
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -130,10 +175,42 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ShutUp ${{ steps.meta.outputs.tag }} (Android 15+)
           generate_release_notes: true
-          files: ${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}
+          files: |
+            ${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}
+            ${{ steps.build_release.outputs.sha_file || steps.build_debug.outputs.sha_file }}
           body: |
             Installable **${{ steps.build_release.outputs.kind || steps.build_debug.outputs.kind }}** for **Android 15+**.
 
             - **File:** `${{ steps.build_release.outputs.apk || steps.build_debug.outputs.apk }}`
             - **SHA-256:** `${{ steps.build_release.outputs.sha256 || steps.build_debug.outputs.sha256 }}`
-            - **How to install:** Download the APK on your Android 15+ phone and allow *Install unknown apps* when prompted.
+            - **Download page:** https://maya-69.github.io/Auto-Silent-Phone/
+            - **Note:** If upgrading from a build signed with a different key, uninstall the previous copy once first.
+
+      - name: Upload GitHub Pages artifact (with updated release.json)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  upload-pages-only:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy-pages:
+    needs: [release-apk, upload-pages-only]
+    if: always() && (needs.release-apk.result == 'success' || needs.upload-pages-only.result == 'success')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

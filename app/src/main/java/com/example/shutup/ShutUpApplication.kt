@@ -16,6 +16,7 @@ import com.example.shutup.engine.indoor.IndoorRoomMonitor
 import com.example.shutup.engine.indoor.MotionGate
 import com.example.shutup.engine.indoor.WifiRssiSignalProvider
 import com.example.shutup.engine.receivers.RingerModeChangeReceiver
+import com.example.shutup.platform.OnboardingStore
 
 /**
  * Lightweight manual dependency container for ShutUp.
@@ -43,16 +44,24 @@ class ShutUpApplication : Application() {
     lateinit var indoorRoomMonitor: IndoorRoomMonitor
         private set
 
+    lateinit var onboardingStore: OnboardingStore
+        private set
+
     private var ringerReceiver: RingerModeChangeReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
+        onboardingStore = OnboardingStore(this)
         database = ShutUpDatabase(this)
         repository = ShutUpRepository(database)
         roomRepository = RoomFingerprintRepository(database)
         audioModeController = AudioModeController(this)
         geofenceManager = GeofenceManager(this, repository)
-        zoneCoordinator = ZoneEngineCoordinator(repository, audioModeController)
+        zoneCoordinator = ZoneEngineCoordinator(
+            repository = repository,
+            audioController = audioModeController,
+            defaultAppModeProvider = { onboardingStore.defaultQuietMode }
+        )
         indoorRoomMonitor = IndoorRoomMonitor(
             signalProvider = WifiRssiSignalProvider(this),
             barometerReader = BarometerReader(this),

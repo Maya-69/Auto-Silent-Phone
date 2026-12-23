@@ -53,9 +53,14 @@ class IndoorRoomMonitor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val hysteresis = HysteresisTracker(requiredConsecutive = 2)
+    private val noMatchStreakLock = Any()
+    private var consecutiveNoMatch = 0
 
     private val _status = MutableStateFlow(IndoorMonitorStatus())
     val status: StateFlow<IndoorMonitorStatus> = _status.asStateFlow()
+
+    @Volatile
+    private var monitoringBuilding: BuildingZone? = null
 
     @Volatile
     private var monitoringBuildingId: Long? = null
@@ -66,8 +71,10 @@ class IndoorRoomMonitor(
     fun startForBuilding(building: BuildingZone) {
         monitorJob?.cancel()
         motionGate.disarm()
+        monitoringBuilding = building
         monitoringBuildingId = building.id
         hysteresis.reset()
+        resetNoMatchStreak()
         _status.value = IndoorMonitorStatus(
             isMonitoring = true,
             activeBuildingId = building.id
@@ -79,12 +86,20 @@ class IndoorRoomMonitor(
         }
     }
 
+    fun updateBuildingMetadata(building: BuildingZone) {
+        if (monitoringBuildingId == building.id) {
+            monitoringBuilding = building
+        }
+    }
+
     fun stop() {
+        monitoringBuilding = null
         monitoringBuildingId = null
         monitorJob?.cancel()
         monitorJob = null
         motionGate.disarm()
         hysteresis.reset()
+        resetNoMatchStreak()
         _status.value = IndoorMonitorStatus(isMonitoring = false)
     }
 
@@ -170,6 +185,7 @@ class IndoorRoomMonitor(
         val now = System.currentTimeMillis()
         when (result) {
             is RoomMatchResult.Matched -> {
+                resetNoMatchStreak()
                 val enabledCount = profiles.count { it.room.enabled && it.fingerprints.isNotEmpty() }
                 val highConfidenceSwitch = result.confidence >= INSTANT_SWITCH_CONFIDENCE || enabledCount == 1
                 var confirmedId = hysteresis.observe(result.room.id)
@@ -251,12 +267,55 @@ class IndoorRoomMonitor(
 
             RoomMatchResult.NoMatch -> {
                 hysteresis.reset()
-                _status.value = _status.value.copy(
-                    lastConfidence = null,
-                    lastScanApCount = sample.readings.size,
-                    lastCheckedAtMillis = now,
-                    lastDiagnostic = sample.diagnosticMessage ?: "No matching room fingerprint yet"
-                )
+                val parentBuilding = monitoringBuilding
+                val hasLiveAps = sample.readings.isNotEmpty()
+                val streak = if (hasLiveAps) incrementNoMatchStreak() else 0
+
+                if (parentBuilding != null && hasLiveAps) {
+                    if (currentRoomId != null) {
+                        // Left a mapped room: confirm with 1 quick follow-up scan before falling back to building default
+                        if (streak >= 2 || !allowFollowUpScan) {
+                            resetNoMatchStreak()
+                            _status.value = _status.value.copy(
+                                confirmedRoomId = null,
+                                confirmedRoomName = null,
+                                lastConfidence = null,
+                                lastScanApCount = sample.readings.size,
+                                lastCheckedAtMillis = now,
+                                holdingDueToSignalDrop = false,
+                                lastDiagnostic = "Outside mapped rooms • using ${parentBuilding.name} default (${parentBuilding.quietMode.displayName})"
+                            )
+                            zoneCoordinator.onLeftRoomToBuildingDefault(
+                                exitedRoomId = currentRoomId,
+                                building = parentBuilding
+                            )
+                        } else {
+                            delay(FOLLOW_UP_CONFIRM_MS)
+                            evaluateOnce(motionTriggered = motionTriggered, allowFollowUpScan = false)
+                        }
+                    } else {
+                        // Inside building, no mapped room matched yet -> apply building default mode
+                        _status.value = _status.value.copy(
+                            lastConfidence = null,
+                            lastScanApCount = sample.readings.size,
+                            lastCheckedAtMillis = now,
+                            holdingDueToSignalDrop = false,
+                            lastDiagnostic = sample.diagnosticMessage
+                                ?: "Using ${parentBuilding.name} default (${parentBuilding.quietMode.displayName})"
+                        )
+                        zoneCoordinator.onLeftRoomToBuildingDefault(
+                            exitedRoomId = null,
+                            building = parentBuilding
+                        )
+                    }
+                } else {
+                    _status.value = _status.value.copy(
+                        lastConfidence = null,
+                        lastScanApCount = sample.readings.size,
+                        lastCheckedAtMillis = now,
+                        lastDiagnostic = sample.diagnosticMessage ?: "No matching room fingerprint yet"
+                    )
+                }
             }
         }
     }
@@ -279,8 +338,17 @@ class IndoorRoomMonitor(
         if (previousRoomId != null && previousRoomId != room.id) {
             zoneCoordinator.onRoomTransitioned(previousRoomId, room)
         } else {
-            zoneCoordinator.onRoomEntered(room)
+            zoneCoordinator.onRoomEntered(room, parentBuildingId = monitoringBuildingId)
         }
+    }
+
+    private fun incrementNoMatchStreak(): Int = synchronized(noMatchStreakLock) {
+        consecutiveNoMatch += 1
+        consecutiveNoMatch
+    }
+
+    private fun resetNoMatchStreak() = synchronized(noMatchStreakLock) {
+        consecutiveNoMatch = 0
     }
 
     private companion object {

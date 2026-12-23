@@ -29,9 +29,10 @@ sealed interface ZoneDecision {
         val snapshotToRestore: SoundStateSnapshot
     ) : ZoneDecision
 
-    data class ApplyDefaultRing(
+    data class ApplyAppDefault(
         val exitedZoneKey: String,
-        val exitedZoneName: String
+        val exitedZoneName: String,
+        val mode: QuietMode
     ) : ZoneDecision
 
     data class PausedByManualOverride(
@@ -47,11 +48,15 @@ sealed interface ZoneDecision {
 }
 
 /**
- * Pure Kotlin state machine enforcing:
- * 1. Entering a saved room/building applies its configured mode (Vibrate/Silent/DND/Ring).
- * 2. Manual override pauses automation for that room/zone until entering another room or leaving the zone.
- * 3. Signal/router drop holds the current room state until motion + a valid new zone is confirmed.
- * 4. Exiting any zone outside saved areas always applies default Ring mode (no DND).
+ * Pure Kotlin state machine enforcing the 3-tier hierarchy:
+ * 1. Inside a matched Room -> Room's configured mode.
+ * 2. Inside a Building (outside any matched room) -> Building's default mode.
+ * 3. Outside all saved Buildings -> App's configured default mode.
+ *
+ * Plus safety guarantees:
+ * - Manual override pauses automation for that room/zone until moving to another room,
+ *   stepping out to the building default, or leaving the building completely.
+ * - Signal/router drop or ambiguous doorway holds the current room state.
  */
 class ZoneStateMachine {
 
@@ -134,7 +139,8 @@ class ZoneStateMachine {
 
     fun onZoneConfirmedExit(
         state: ZoneEngineState,
-        exitedZoneKey: String
+        exitedZoneKey: String,
+        appDefaultMode: QuietMode = QuietMode.RING
     ): Pair<ZoneEngineState, ZoneDecision> {
         val clearedPaused = state.pausedZoneKeys - exitedZoneKey
         if (state.activeZoneKey != exitedZoneKey) {
@@ -152,10 +158,50 @@ class ZoneStateMachine {
             holdingDueToSignalDrop = false
         )
 
-        // Exiting outside any saved zone always restores default Ring mode (DND off).
-        return nextState to ZoneDecision.ApplyDefaultRing(
+        // Exiting outside any saved zone applies the app's configured default mode.
+        return nextState to ZoneDecision.ApplyAppDefault(
             exitedZoneKey = exitedZoneKey,
-            exitedZoneName = zoneName
+            exitedZoneName = zoneName,
+            mode = appDefaultMode
+        )
+    }
+
+    /**
+     * Atomically exits both a room and its parent building (e.g. geofence EXIT)
+     * so we emit exactly ONE sound-mode switch to the app default.
+     */
+    fun onBuildingFullyExited(
+        state: ZoneEngineState,
+        buildingZoneKey: String,
+        roomZoneKey: String?,
+        fallbackZoneName: String,
+        appDefaultMode: QuietMode
+    ): Pair<ZoneEngineState, ZoneDecision> {
+        val keysToClear = buildSet {
+            add(buildingZoneKey)
+            if (roomZoneKey != null) add(roomZoneKey)
+        }
+        val matchesActive = state.activeZoneKey in keysToClear
+        val clearedPaused = state.pausedZoneKeys - keysToClear
+        if (!matchesActive && state.activeZoneKey != null) {
+            return state.copy(pausedZoneKeys = clearedPaused) to ZoneDecision.NoOp
+        }
+
+        val exitedKey = state.activeZoneKey ?: buildingZoneKey
+        val exitedName = state.activeZoneName ?: fallbackZoneName
+        val nextState = state.copy(
+            activeZoneKey = null,
+            activeZoneName = null,
+            appliedByShutUp = false,
+            appliedMode = null,
+            previousSoundState = null,
+            pausedZoneKeys = clearedPaused,
+            holdingDueToSignalDrop = false
+        )
+        return nextState to ZoneDecision.ApplyAppDefault(
+            exitedZoneKey = exitedKey,
+            exitedZoneName = exitedName,
+            mode = appDefaultMode
         )
     }
 
