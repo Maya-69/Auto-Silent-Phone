@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -179,9 +180,11 @@ fun ShutUpApp(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(
-                    bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay && !showMarkRoomOverlay && !showWalkToMapOverlay && selectedBuilding == null) 92.dp else 12.dp
-                )
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(
+                        bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay && !showMarkRoomOverlay && !showWalkToMapOverlay && selectedBuilding == null) 96.dp else 12.dp
+                    )
             ) { data ->
                 val p = com.example.shutup.ui.theme.LocalShutUpPalette.current
                 Snackbar(

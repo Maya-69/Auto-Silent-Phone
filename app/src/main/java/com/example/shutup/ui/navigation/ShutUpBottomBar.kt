@@ -3,6 +3,7 @@ package com.example.shutup.ui.navigation
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -75,30 +76,30 @@ fun ShutUpBottomBar(
 ) {
     val p = LocalShutUpPalette.current
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.BottomCenter
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        // Docked flush to the bottom edge (extends behind Android navigation bar so nothing peeks underneath)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
+                .padding(top = 20.dp)
                 .shadow(
                     elevation = 16.dp,
-                    shape = RoundedCornerShape(24.dp),
-                    ambientColor = Color(0x18000000),
-                    spotColor = Color(0x14000000)
+                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                    ambientColor = Color(0x1F000000),
+                    spotColor = Color(0x1A000000)
                 ),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
             color = p.surface,
             border = BorderStroke(1.dp, p.border)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
+                    .navigationBarsPadding()
+                    .height(64.dp)
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceAround
             ) {
@@ -113,7 +114,7 @@ fun ShutUpBottomBar(
                     onClick = { onSelectTab(AppTab.ROOMS) }
                 )
                 // Reserve space under center floating '+' FAB
-                Spacer(Modifier.width(60.dp))
+                Spacer(Modifier.width(64.dp))
                 BottomNavItem(
                     tab = AppTab.INSIGHTS,
                     selected = currentTab == AppTab.INSIGHTS,
@@ -127,10 +128,9 @@ fun ShutUpBottomBar(
             }
         }
 
-        // Prominent circular '+' button (Orange in Light mode, White in Dark mode)
+        // Circular '+' button sitting gracefully on the top edge of the docked bar
         Box(
             modifier = Modifier
-                .offset(y = (-18).dp)
                 .size(58.dp)
                 .shadow(
                     elevation = 14.dp,
@@ -140,6 +140,7 @@ fun ShutUpBottomBar(
                 )
                 .clip(CircleShape)
                 .background(p.accent)
+                .border(3.dp, p.surface, CircleShape)
                 .clickable(onClick = onAddClick),
             contentAlignment = Alignment.Center
         ) {
