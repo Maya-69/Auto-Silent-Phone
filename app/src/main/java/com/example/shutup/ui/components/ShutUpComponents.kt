@@ -53,13 +53,12 @@ import com.example.shutup.R
 import com.example.shutup.ui.theme.AmbientMintGlow
 import com.example.shutup.ui.theme.AmbientPeachGlow
 import com.example.shutup.ui.theme.BrandOrange
-import com.example.shutup.ui.theme.DarkAmbientOrange
-import com.example.shutup.ui.theme.DarkAmbientTeal
 import com.example.shutup.ui.theme.LocalShutUpDarkTheme
+import com.example.shutup.ui.theme.LocalShutUpPalette
 import com.example.shutup.ui.theme.PureWhite
 
 /**
- * Full-screen ambient backdrop supporting both Warm Light and Dark themes.
+ * Full-screen ambient backdrop supporting Warm Light and Monochrome Black/White Dark themes.
  */
 @Composable
 fun WarmGradientCanvas(
@@ -68,8 +67,6 @@ fun WarmGradientCanvas(
 ) {
     val isDark = LocalShutUpDarkTheme.current
     val bg = MaterialTheme.colorScheme.background
-    val topGlow = if (isDark) DarkAmbientOrange else AmbientPeachGlow
-    val bottomGlow = if (isDark) DarkAmbientTeal else AmbientMintGlow
 
     Box(
         modifier = modifier
@@ -79,9 +76,11 @@ fun WarmGradientCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
+            val topGlow = if (isDark) Color.White.copy(alpha = 0.055f) else AmbientPeachGlow.copy(alpha = 0.72f)
+            val bottomGlow = if (isDark) Color.White.copy(alpha = 0.04f) else AmbientMintGlow.copy(alpha = 0.65f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(topGlow.copy(alpha = if (isDark) 0.55f else 0.72f), Color.Transparent),
+                    colors = listOf(topGlow, Color.Transparent),
                     center = Offset(w * 0.92f, h * 0.06f),
                     radius = w * 0.85f
                 ),
@@ -90,7 +89,7 @@ fun WarmGradientCanvas(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(bottomGlow.copy(alpha = if (isDark) 0.50f else 0.65f), Color.Transparent),
+                    colors = listOf(bottomGlow, Color.Transparent),
                     center = Offset(w * 0.12f, h * 0.86f),
                     radius = w * 0.90f
                 ),
@@ -143,6 +142,8 @@ fun HeroActionCard(
     subtitle: String,
     footerLabel: String,
     containerColor: Color,
+    contentColor: Color = PureWhite,
+    borderColor: Color = Color.Transparent,
     modifier: Modifier = Modifier,
     @DrawableRes footerIcon: Int,
     onClick: () -> Unit
@@ -154,26 +155,28 @@ fun HeroActionCard(
             .shadow(
                 elevation = 14.dp,
                 shape = shape,
-                ambientColor = containerColor.copy(alpha = 0.35f),
-                spotColor = containerColor.copy(alpha = 0.35f)
+                ambientColor = containerColor.copy(alpha = 0.25f),
+                spotColor = containerColor.copy(alpha = 0.25f)
             )
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(containerColor, containerColor.copy(alpha = 0.88f))
+                    colors = listOf(containerColor, containerColor.copy(alpha = 0.92f))
                 )
+            )
+            .then(
+                if (borderColor != Color.Transparent) Modifier.border(1.dp, borderColor, shape) else Modifier
             )
             .clickable(onClick = onClick)
     ) {
-        // Subtle decorative translucent rings like the reference cards
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
-                color = Color.White.copy(alpha = 0.12f),
+                color = contentColor.copy(alpha = 0.09f),
                 radius = size.width * 0.52f,
                 center = Offset(size.width * 0.86f, size.height * 0.82f)
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.08f),
+                color = contentColor.copy(alpha = 0.06f),
                 radius = size.width * 0.36f,
                 center = Offset(size.width * 0.12f, size.height * 0.18f)
             )
@@ -193,13 +196,13 @@ fun HeroActionCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.22f))
+                        .background(contentColor.copy(alpha = 0.16f))
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = tag.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            color = PureWhite,
+                            color = contentColor,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.5.sp
                         )
@@ -210,13 +213,13 @@ fun HeroActionCard(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .background(contentColor.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_arrow_up_right),
                         contentDescription = null,
-                        tint = PureWhite,
+                        tint = contentColor,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -226,7 +229,7 @@ fun HeroActionCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge.copy(
-                        color = PureWhite,
+                        color = contentColor,
                         fontSize = 20.sp,
                         lineHeight = 24.sp
                     ),
@@ -236,7 +239,7 @@ fun HeroActionCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        color = PureWhite.copy(alpha = 0.88f),
+                        color = contentColor.copy(alpha = 0.82f),
                         fontSize = 12.sp
                     ),
                     maxLines = 2,
@@ -252,20 +255,20 @@ fun HeroActionCard(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.24f)),
+                        .background(contentColor.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(footerIcon),
                         contentDescription = null,
-                        tint = PureWhite,
+                        tint = contentColor,
                         modifier = Modifier.size(13.dp)
                     )
                 }
                 Text(
                     text = footerLabel,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        color = PureWhite.copy(alpha = 0.95f)
+                        color = contentColor.copy(alpha = 0.92f)
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -390,12 +393,10 @@ fun ShutUpFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val surface = MaterialTheme.colorScheme.surface
-    val outline = MaterialTheme.colorScheme.outline
-    val onVariant = MaterialTheme.colorScheme.onSurfaceVariant
-    val bg by animateColorAsState(if (selected) surface else surface.copy(alpha = 0.76f), label = "chipBg")
-    val border by animateColorAsState(if (selected) BrandOrange else outline, label = "chipBorder")
-    val textColor by animateColorAsState(if (selected) BrandOrange else onVariant, label = "chipText")
+    val p = LocalShutUpPalette.current
+    val bg by animateColorAsState(if (selected) (if (p.isDark) p.accent else p.surface) else p.surface.copy(alpha = 0.78f), label = "chipBg")
+    val border by animateColorAsState(if (selected) p.accent else p.border, label = "chipBorder")
+    val textColor by animateColorAsState(if (selected) (if (p.isDark) p.onAccent else p.accent) else p.inkSecondary, label = "chipText")
 
     Box(
         modifier = modifier
@@ -442,13 +443,14 @@ fun SegmentedPillToggle(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             options.forEachIndexed { index, title ->
+                val p = LocalShutUpPalette.current
                 val isSelected = index == selectedIndex
                 val bg by animateColorAsState(
-                    if (isSelected) BrandOrange else Color.Transparent,
+                    if (isSelected) p.accent else Color.Transparent,
                     label = "segBg"
                 )
                 val fg by animateColorAsState(
-                    if (isSelected) PureWhite else onVariant,
+                    if (isSelected) p.onAccent else p.inkSecondary,
                     label = "segFg"
                 )
                 Box(
@@ -484,6 +486,7 @@ fun PrimaryOrangeButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val p = LocalShutUpPalette.current
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -492,10 +495,10 @@ fun PrimaryOrangeButton(
             .height(52.dp),
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = BrandOrange,
-            contentColor = PureWhite,
-            disabledContainerColor = BrandOrange.copy(alpha = 0.38f),
-            disabledContentColor = PureWhite.copy(alpha = 0.85f)
+            containerColor = p.accent,
+            contentColor = p.onAccent,
+            disabledContainerColor = p.accent.copy(alpha = 0.35f),
+            disabledContentColor = p.onAccent.copy(alpha = 0.75f)
         ),
         elevation = ButtonDefaults.buttonElevation(
             defaultElevation = 4.dp,
@@ -506,7 +509,7 @@ fun PrimaryOrangeButton(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge.copy(
-                color = PureWhite,
+                color = p.onAccent,
                 fontSize = 15.sp
             )
         )

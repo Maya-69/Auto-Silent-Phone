@@ -44,6 +44,7 @@ import com.example.shutup.ui.theme.BrandTeal
 import com.example.shutup.ui.theme.BrandTealDeep
 import com.example.shutup.ui.theme.BrandTealSoft
 import com.example.shutup.ui.theme.InkSecondary
+import com.example.shutup.ui.theme.LocalShutUpPalette
 import com.example.shutup.ui.theme.PureWhite
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -96,6 +97,7 @@ fun LiveInsightsScreen(
     events: List<QuietEvent>,
     indoorStatus: IndoorMonitorStatus
 ) {
+    val p = LocalShutUpPalette.current
     val autoCount = remember(events) { events.count { it.eventType == QuietEventType.APPLIED_MODE } }
     val overrideCount = remember(events) { events.count { it.eventType == QuietEventType.MANUAL_OVERRIDE_PAUSED } }
     val buckets = remember(events) { InsightsAggregator.buildLast7Days(events) }
@@ -130,13 +132,15 @@ fun LiveInsightsScreen(
             LiveMetricWaveCard(
                 value = autoCount.toString(),
                 label = "Auto-Silenced",
-                background = BrandTeal,
+                background = if (p.isDark) p.surface else BrandTeal,
+                foreground = if (p.isDark) p.inkPrimary else PureWhite,
                 modifier = Modifier.weight(1f)
             )
             LiveMetricWaveCard(
                 value = overrideCount.toString(),
                 label = "Overrides",
-                background = BrandAmber,
+                background = if (p.isDark) p.accent else BrandAmber,
+                foreground = if (p.isDark) p.onAccent else PureWhite,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -150,8 +154,8 @@ fun LiveInsightsScreen(
                 Text("Weekly Quiet Overview", style = MaterialTheme.typography.titleMedium)
                 StatusPill(
                     text = "Last 7 days",
-                    containerColor = BrandTealSoft,
-                    contentColor = BrandTealDeep
+                    containerColor = p.secondarySoft,
+                    contentColor = p.secondaryDeep
                 )
             }
             Spacer(Modifier.height(18.dp))
@@ -165,6 +169,8 @@ fun LiveInsightsScreen(
                 buckets.forEach { bucket ->
                     val autoH = (16f + (bucket.autoQuietCount.toFloat() / maxVal) * 86f).dp
                     val overrideH = (10f + (bucket.overrideCount.toFloat() / maxVal) * 86f).dp
+                    val barPrimary = if (p.isDark) p.inkPrimary else BrandTeal
+                    val barSecondary = if (p.isDark) p.inkMuted else BrandAmber
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -178,19 +184,19 @@ fun LiveInsightsScreen(
                                     .width(7.dp)
                                     .height(autoH)
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (bucket.autoQuietCount > 0) BrandTeal else BrandTeal.copy(alpha = 0.22f))
+                                    .background(if (bucket.autoQuietCount > 0) barPrimary else barPrimary.copy(alpha = 0.22f))
                             )
                             Box(
                                 modifier = Modifier
                                     .width(7.dp)
                                     .height(overrideH)
                                     .clip(RoundedCornerShape(50))
-                                    .background(if (bucket.overrideCount > 0) BrandAmber else BrandAmber.copy(alpha = 0.28f))
+                                    .background(if (bucket.overrideCount > 0) barSecondary else barSecondary.copy(alpha = 0.28f))
                             )
                         }
                         Text(
                             text = bucket.dayLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(color = InkSecondary)
+                            style = MaterialTheme.typography.labelSmall.copy(color = p.inkSecondary)
                         )
                     }
                 }
@@ -201,9 +207,9 @@ fun LiveInsightsScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LiveLegendDot(BrandTeal, "Auto-Quiet")
+                LiveLegendDot(if (p.isDark) p.inkPrimary else BrandTeal, "Auto-Quiet")
                 Spacer(Modifier.width(18.dp))
-                LiveLegendDot(BrandAmber, "Manual Override")
+                LiveLegendDot(if (p.isDark) p.inkMuted else BrandAmber, "Manual Override")
             }
         }
 
@@ -211,8 +217,8 @@ fun LiveInsightsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PastelIconBadge(
                     iconRes = R.drawable.ic_battery,
-                    containerColor = if (indoorStatus.isMonitoring) BrandTealSoft else BrandAmberSoft,
-                    iconTint = if (indoorStatus.isMonitoring) BrandTeal else BrandAmberDeep,
+                    containerColor = if (indoorStatus.isMonitoring) p.secondarySoft else p.tertiarySoft,
+                    iconTint = if (indoorStatus.isMonitoring) p.secondaryDeep else p.tertiaryDeep,
                     size = 44.dp
                 )
                 Spacer(Modifier.width(12.dp))
@@ -240,6 +246,7 @@ private fun LiveMetricWaveCard(
     value: String,
     label: String,
     background: Color,
+    foreground: Color = PureWhite,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -259,11 +266,11 @@ private fun LiveMetricWaveCard(
             }
             drawPath(
                 path = path,
-                color = Color.White.copy(alpha = 0.28f),
+                color = foreground.copy(alpha = 0.22f),
                 style = Stroke(width = 4f)
             )
             drawCircle(
-                color = Color.White.copy(alpha = 0.14f),
+                color = foreground.copy(alpha = 0.12f),
                 radius = size.width * 0.24f,
                 center = Offset(size.width * 0.88f, size.height * 0.16f)
             )
@@ -277,7 +284,7 @@ private fun LiveMetricWaveCard(
             Text(
                 text = value,
                 style = MaterialTheme.typography.displayLarge.copy(
-                    color = PureWhite,
+                    color = foreground,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -286,7 +293,7 @@ private fun LiveMetricWaveCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    color = PureWhite.copy(alpha = 0.92f),
+                    color = foreground.copy(alpha = 0.88f),
                     fontSize = 13.sp
                 )
             )

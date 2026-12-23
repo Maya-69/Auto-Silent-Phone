@@ -54,6 +54,7 @@ import com.example.shutup.ui.theme.BrandOrangeSoft
 import com.example.shutup.ui.theme.BrandTeal
 import com.example.shutup.ui.theme.BrandTealDeep
 import com.example.shutup.ui.theme.BrandTealSoft
+import com.example.shutup.ui.theme.LocalShutUpPalette
 import com.example.shutup.ui.theme.PureWhite
 
 @Composable
@@ -71,6 +72,7 @@ fun SettingsScreen(
     onOpenDeveloperSettings: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
+    val p = LocalShutUpPalette.current
     val context = LocalContext.current
     val capabilities = remember { PermissionManager.detectCapabilities(context) }
     val oemFamily = remember { OemBatteryHelper.currentOemFamily() }
@@ -114,12 +116,13 @@ fun SettingsScreen(
                 title = "Permission Checklist",
                 subtitle = "${permissions.requiredGrantedCount}/${permissions.requiredTotalCount} required granted",
                 iconRes = R.drawable.ic_shield,
-                badgeColor = if (permissions.allRequiredGranted) BrandTeal else BrandOrange,
+                badgeColor = if (permissions.allRequiredGranted) p.secondary else p.accent,
+                badgeIconTint = if (permissions.allRequiredGranted) p.onSecondary else p.onAccent,
                 trailing = {
                     StatusPill(
                         text = if (permissions.allRequiredGranted) "Ready" else "Fix",
-                        containerColor = if (permissions.allRequiredGranted) BrandTealSoft else BrandOrangeSoft,
-                        contentColor = if (permissions.allRequiredGranted) BrandTealDeep else BrandOrange
+                        containerColor = if (permissions.allRequiredGranted) p.secondarySoft else p.accentSoft,
+                        contentColor = if (permissions.allRequiredGranted) p.secondaryDeep else p.accent
                     )
                 },
                 onClick = onOpenPermissions
@@ -129,7 +132,8 @@ fun SettingsScreen(
                 title = "Background AutoStart",
                 subtitle = "Detected: ${oemFamily.displayLabel}",
                 iconRes = R.drawable.ic_bolt,
-                badgeColor = BrandOrange,
+                badgeColor = p.accent,
+                badgeIconTint = p.onAccent,
                 onClick = onOpenAutoStart
             )
             HairlineDivider()
@@ -137,12 +141,13 @@ fun SettingsScreen(
                 title = "Battery Optimization",
                 subtitle = if (permissions.batteryUnrestricted) "Unrestricted (Recommended)" else "Restricted — tap to allow",
                 iconRes = R.drawable.ic_battery,
-                badgeColor = BadgeCoral,
+                badgeColor = if (p.isDark) p.badgeAlt3 else BadgeCoral,
+                badgeIconTint = if (p.isDark) p.onAccent else PureWhite,
                 trailing = {
                     StatusPill(
                         text = if (permissions.batteryUnrestricted) "OK" else "Set",
-                        containerColor = if (permissions.batteryUnrestricted) BrandTealSoft else BrandAmberSoft,
-                        contentColor = if (permissions.batteryUnrestricted) BrandTealDeep else BrandAmberDeep
+                        containerColor = if (permissions.batteryUnrestricted) p.secondarySoft else p.tertiarySoft,
+                        contentColor = if (permissions.batteryUnrestricted) p.secondaryDeep else p.tertiaryDeep
                     )
                 },
                 onClick = onOpenBatterySettings
@@ -161,12 +166,13 @@ fun SettingsScreen(
                     QuietMode.DND -> R.drawable.ic_sound_dnd
                     QuietMode.RING -> R.drawable.ic_sound_ring
                 },
-                badgeColor = BrandAmber,
+                badgeColor = p.tertiary,
+                badgeIconTint = if (p.isDark) p.onAccent else PureWhite,
                 trailing = {
                     StatusPill(
                         text = defaultQuietMode.displayName,
-                        containerColor = BrandOrangeSoft,
-                        contentColor = BrandOrange
+                        containerColor = p.accentSoft,
+                        contentColor = p.accent
                     )
                 },
                 onClick = onCycleQuietMode
@@ -180,16 +186,18 @@ fun SettingsScreen(
                     "Disabled — ShutUp enforces room modes automatically"
                 },
                 iconRes = R.drawable.ic_shield,
-                badgeColor = BadgeBlue,
+                badgeColor = p.badgeAlt1,
+                badgeIconTint = if (p.isDark) p.onAccent else PureWhite,
                 trailing = {
                     Switch(
                         checked = manualOverrideEnabled,
                         onCheckedChange = onToggleManualOverride,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = PureWhite,
-                            checkedTrackColor = BrandOrange,
-                            uncheckedThumbColor = PureWhite,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.outline
+                            checkedThumbColor = p.onAccent,
+                            checkedTrackColor = p.accent,
+                            uncheckedThumbColor = p.inkSecondary,
+                            uncheckedTrackColor = p.surfaceVariant,
+                            uncheckedBorderColor = p.border
                         )
                     )
                 },
@@ -200,12 +208,13 @@ fun SettingsScreen(
                 title = "Signal-Drop Protection",
                 subtitle = "Holds current room mode if Wi-Fi briefly drops",
                 iconRes = R.drawable.ic_wifi,
-                badgeColor = BrandTeal,
+                badgeColor = p.secondary,
+                badgeIconTint = p.onSecondary,
                 trailing = {
                     StatusPill(
                         text = "On",
-                        containerColor = BrandTealSoft,
-                        contentColor = BrandTealDeep
+                        containerColor = p.secondarySoft,
+                        contentColor = p.secondaryDeep
                     )
                 },
                 onClick = {
@@ -221,12 +230,13 @@ fun SettingsScreen(
                 title = "Wi-Fi Scan Throttling",
                 subtitle = "Tap to check if Android is limiting room Wi-Fi scans",
                 iconRes = R.drawable.ic_wifi,
-                badgeColor = BadgeViolet,
+                badgeColor = p.badgeAlt2,
+                badgeIconTint = if (p.isDark) p.onAccent else PureWhite,
                 trailing = {
                     StatusPill(
                         text = "Check",
-                        containerColor = BrandOrangeSoft,
-                        contentColor = BrandOrange
+                        containerColor = p.accentSoft,
+                        contentColor = p.accent
                     )
                 },
                 onClick = { runThrottleCheck() }
@@ -236,12 +246,13 @@ fun SettingsScreen(
                 title = "Device Sensor Check",
                 subtitle = "Tap to test motion, step, compass, barometer & Wi-Fi RTT",
                 iconRes = R.drawable.ic_motion,
-                badgeColor = BadgeGreen,
+                badgeColor = p.badgeAlt4,
+                badgeIconTint = if (p.isDark) p.onAccent else PureWhite,
                 trailing = {
                     StatusPill(
                         text = "Check",
-                        containerColor = BrandTealSoft,
-                        contentColor = BrandTealDeep
+                        containerColor = p.secondarySoft,
+                        contentColor = p.secondaryDeep
                     )
                 },
                 onClick = { runSensorCheck() }
@@ -253,18 +264,20 @@ fun SettingsScreen(
         ShutUpCard(contentPadding = PaddingValues(vertical = 4.dp)) {
             SettingsRowItem(
                 title = "Dark Mode",
-                subtitle = if (darkModeEnabled) "Dark theme enabled" else "Light theme enabled",
+                subtitle = if (darkModeEnabled) "Monochrome black & white theme" else "Warm colored light theme",
                 iconRes = R.drawable.ic_palette,
-                badgeColor = BrandOrange,
+                badgeColor = p.accent,
+                badgeIconTint = p.onAccent,
                 trailing = {
                     Switch(
                         checked = darkModeEnabled,
                         onCheckedChange = onToggleDarkMode,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = PureWhite,
-                            checkedTrackColor = BrandOrange,
-                            uncheckedThumbColor = PureWhite,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.outline
+                            checkedThumbColor = p.onAccent,
+                            checkedTrackColor = p.accent,
+                            uncheckedThumbColor = p.inkSecondary,
+                            uncheckedTrackColor = p.surfaceVariant,
+                            uncheckedBorderColor = p.border
                         )
                     )
                 },
@@ -275,12 +288,13 @@ fun SettingsScreen(
                 title = "Local-Only Privacy",
                 subtitle = "All locations and Wi-Fi room signatures stay on this phone.",
                 iconRes = R.drawable.ic_lock,
-                badgeColor = BrandTeal,
+                badgeColor = p.secondary,
+                badgeIconTint = p.onSecondary,
                 trailing = {
                     StatusPill(
                         text = "Local",
-                        containerColor = BrandTealSoft,
-                        contentColor = BrandTealDeep
+                        containerColor = p.secondarySoft,
+                        contentColor = p.secondaryDeep
                     )
                 },
                 onClick = null
@@ -334,7 +348,7 @@ fun SettingsScreen(
                         onOpenDeveloperSettings()
                     }
                 ) {
-                    Text("Developer Options", color = BrandOrange, fontWeight = FontWeight.Bold)
+                    Text("Developer Options", color = p.accent, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -386,7 +400,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showSensorDialog = false }) {
-                    Text("Done", color = BrandOrange, fontWeight = FontWeight.Bold)
+                    Text("Done", color = p.accent, fontWeight = FontWeight.Bold)
                 }
             }
         )

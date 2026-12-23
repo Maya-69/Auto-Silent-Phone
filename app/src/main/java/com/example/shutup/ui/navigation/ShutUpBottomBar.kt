@@ -50,6 +50,7 @@ import com.example.shutup.ui.theme.BrandTealSoft
 import com.example.shutup.ui.theme.CardBorder
 import com.example.shutup.ui.theme.InkMuted
 import com.example.shutup.ui.theme.InkPrimary
+import com.example.shutup.ui.theme.LocalShutUpPalette
 import com.example.shutup.ui.theme.PureWhite
 
 enum class AppTab(
@@ -72,6 +73,7 @@ fun ShutUpBottomBar(
     onAddClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val p = LocalShutUpPalette.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -90,8 +92,8 @@ fun ShutUpBottomBar(
                     spotColor = Color(0x14000000)
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f))
+            color = p.surface,
+            border = BorderStroke(1.dp, p.border)
         ) {
             Row(
                 modifier = Modifier
@@ -125,7 +127,7 @@ fun ShutUpBottomBar(
             }
         }
 
-        // Prominent circular Orange '+' button floating slightly above the bar
+        // Prominent circular '+' button (Orange in Light mode, White in Dark mode)
         Box(
             modifier = Modifier
                 .offset(y = (-18).dp)
@@ -133,18 +135,18 @@ fun ShutUpBottomBar(
                 .shadow(
                     elevation = 14.dp,
                     shape = CircleShape,
-                    ambientColor = BrandOrange.copy(alpha = 0.45f),
-                    spotColor = BrandOrange.copy(alpha = 0.45f)
+                    ambientColor = p.accent.copy(alpha = 0.35f),
+                    spotColor = p.accent.copy(alpha = 0.35f)
                 )
                 .clip(CircleShape)
-                .background(BrandOrange)
+                .background(p.accent)
                 .clickable(onClick = onAddClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_plus),
                 contentDescription = "Add silent location",
-                tint = PureWhite,
+                tint = p.onAccent,
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -157,7 +159,8 @@ private fun BottomNavItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val tint = if (selected) BrandOrange else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+    val p = LocalShutUpPalette.current
+    val tint = if (selected) p.accent else p.inkMuted
     Column(
         modifier = Modifier
             .width(58.dp)
@@ -180,7 +183,7 @@ private fun BottomNavItem(
             modifier = Modifier
                 .size(4.dp)
                 .clip(CircleShape)
-                .background(if (selected) BrandOrange else Color.Transparent)
+                .background(if (selected) p.accent else Color.Transparent)
         )
     }
 }
@@ -222,11 +225,13 @@ fun QuickAddLocationSheet(
             )
             Spacer(Modifier.height(4.dp))
 
+            val p = LocalShutUpPalette.current
             QuickSheetOption(
                 title = "Mark Current Location",
                 subtitle = "Pin where you are right now using GPS",
                 iconRes = R.drawable.ic_crosshair,
-                iconBg = BrandTeal,
+                iconBg = p.secondary,
+                iconTint = p.onSecondary,
                 onClick = {
                     onDismiss()
                     onMarkCurrentLocation()
@@ -236,7 +241,8 @@ fun QuickAddLocationSheet(
                 title = "Mark Current Room",
                 subtitle = "Scan Wi-Fi, set room size, or mark corners",
                 iconRes = R.drawable.ic_wifi,
-                iconBg = BrandOrange,
+                iconBg = p.accent,
+                iconTint = p.onAccent,
                 onClick = {
                     onDismiss()
                     onMarkCurrentRoom()
@@ -246,7 +252,8 @@ fun QuickAddLocationSheet(
                 title = "Mark Other Location",
                 subtitle = "Search or pin any building on the map",
                 iconRes = R.drawable.ic_location_pin,
-                iconBg = BrandAmberDeep,
+                iconBg = p.tertiary,
+                iconTint = if (p.isDark) p.onAccent else PureWhite,
                 onClick = {
                     onDismiss()
                     onMarkOtherLocation()
@@ -262,6 +269,7 @@ private fun QuickSheetOption(
     subtitle: String,
     @DrawableRes iconRes: Int,
     iconBg: Color,
+    iconTint: Color = PureWhite,
     onClick: () -> Unit
 ) {
     Surface(
@@ -282,6 +290,7 @@ private fun QuickSheetOption(
             PastelIconBadge(
                 iconRes = iconRes,
                 containerColor = iconBg,
+                iconTint = iconTint,
                 size = 42.dp
             )
             Spacer(Modifier.width(12.dp))

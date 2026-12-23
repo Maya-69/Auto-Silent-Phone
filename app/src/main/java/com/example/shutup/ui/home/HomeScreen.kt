@@ -58,10 +58,7 @@ import com.example.shutup.ui.theme.BrandOrangeSoft
 import com.example.shutup.ui.theme.BrandTeal
 import com.example.shutup.ui.theme.BrandTealDeep
 import com.example.shutup.ui.theme.BrandTealSoft
-import com.example.shutup.ui.theme.CardBorder
-import com.example.shutup.ui.theme.InkMuted
-import com.example.shutup.ui.theme.InkPrimary
-import com.example.shutup.ui.theme.InkSecondary
+import com.example.shutup.ui.theme.LocalShutUpPalette
 import com.example.shutup.ui.theme.PureWhite
 
 @Composable
@@ -80,6 +77,7 @@ fun HomeScreen(
     onDeleteBuilding: (Long) -> Unit = {},
     onOpenBuilding: (Long) -> Unit = {}
 ) {
+    val p = LocalShutUpPalette.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilterIndex by remember { mutableIntStateOf(0) }
     val filters = listOf("All (${buildings.size})", "Active", "Buildings", "Rooms")
@@ -118,8 +116,8 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(PureWhite)
-                        .border(1.dp, CardBorder, CircleShape),
+                        .background(p.surface)
+                        .border(1.dp, p.border, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -133,7 +131,7 @@ fun HomeScreen(
                         text = "ShutUp",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
+                            color = p.inkPrimary
                         )
                     )
                     Text(
@@ -145,7 +143,7 @@ fun HomeScreen(
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 12.sp,
-                            color = if (permissions.allRequiredGranted) BrandTealDeep else BrandOrange
+                            color = if (permissions.allRequiredGranted) p.secondaryDeep else p.accent
                         )
                     )
                 }
@@ -156,43 +154,43 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(PureWhite)
-                        .border(1.dp, CardBorder, RoundedCornerShape(13.dp))
+                        .background(p.surface)
+                        .border(1.dp, p.border, RoundedCornerShape(13.dp))
                         .clickable(onClick = onOpenPermissions),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_shield),
                         contentDescription = "Permissions status",
-                        tint = if (permissions.allRequiredGranted) BrandTeal else BrandOrange,
+                        tint = if (permissions.allRequiredGranted) p.secondary else p.accent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
 
-        // Punchy Display Title matching "Landing Page Design & Develope"
+        // Punchy Display Title
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Auto-Silent &\nRoom Control",
-                style = MaterialTheme.typography.displayLarge
+                style = MaterialTheme.typography.displayLarge.copy(color = p.inkPrimary)
             )
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(CircleShape)
-                    .background(BrandOrangeSoft)
+                    .background(p.accentSoft)
                     .clickable(onClick = onMarkCurrentRoom),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_arrow_up_right),
                     contentDescription = null,
-                    tint = BrandOrange,
+                    tint = p.accent,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -224,8 +222,8 @@ fun HomeScreen(
         // Missing permissions banner if user revoked one after onboarding
         if (!permissions.allRequiredGranted) {
             ShutUpCard(
-                containerColor = BrandAmberSoft,
-                borderColor = BrandAmberDeep.copy(alpha = 0.2f),
+                containerColor = p.tertiarySoft,
+                borderColor = p.border,
                 contentPadding = PaddingValues(14.dp),
                 onClick = onOpenPermissions
             ) {
@@ -235,33 +233,34 @@ fun HomeScreen(
                 ) {
                     PastelIconBadge(
                         iconRes = R.drawable.ic_battery,
-                        containerColor = BrandOrange,
+                        containerColor = p.accent,
+                        iconTint = p.onAccent,
                         size = 38.dp
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Finish Permission Setup",
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, color = p.inkPrimary)
                         )
                         Text(
                             text = "${permissions.missingRequired.size} required permission(s) missing.",
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 12.sp,
-                                color = BrandAmberDeep
+                                color = p.tertiaryDeep
                             )
                         )
                     }
                     StatusPill(
                         text = "Fix",
-                        containerColor = PureWhite,
-                        contentColor = BrandOrange
+                        containerColor = p.surface,
+                        contentColor = p.accent
                     )
                 }
             }
         }
 
-        // Side-by-side bold Orange + Teal Hero Action Cards
+        // Side-by-side Hero Action Cards (colored in Light mode, crisp B&W in Dark mode)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -269,9 +268,10 @@ fun HomeScreen(
             HeroActionCard(
                 tag = "Wi-Fi",
                 title = "Mark Current\nRoom",
-                subtitle = "Multi-AP fingerprint\nfor room accuracy",
-                footerLabel = "5–8s scan",
-                containerColor = BrandOrange,
+                subtitle = "Scan Wi-Fi, radius\n& optional corners",
+                footerLabel = "Room level",
+                containerColor = p.heroPrimaryBg,
+                contentColor = p.heroPrimaryFg,
                 footerIcon = R.drawable.ic_wifi,
                 modifier = Modifier.weight(1f),
                 onClick = onMarkCurrentRoom
@@ -279,16 +279,18 @@ fun HomeScreen(
             HeroActionCard(
                 tag = "Map",
                 title = "Mark Other\nLocation",
-                subtitle = "OpenStreetMap pin\n& building radius",
-                footerLabel = "No API key",
-                containerColor = BrandTeal,
+                subtitle = "Search or pin\nany building",
+                footerLabel = "Map pin",
+                containerColor = p.heroSecondaryBg,
+                contentColor = p.heroSecondaryFg,
+                borderColor = if (p.isDark) p.border else Color.Transparent,
                 footerIcon = R.drawable.ic_location_pin,
                 modifier = Modifier.weight(1f),
                 onClick = onMarkOtherLocation
             )
         }
 
-        // Default Quiet Mode quick selector (Vibrate default, live-persisted in Phase 1)
+        // Default Sound Mode quick selector
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeaderRow(title = "Default Mode")
             Row(
@@ -307,10 +309,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) BrandOrangeSoft else PureWhite)
+                            .background(if (selected) (if (p.isDark) p.accent else p.accentSoft) else p.surface)
                             .border(
                                 width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) BrandOrange else CardBorder,
+                                color = if (selected) p.accent else p.border,
                                 shape = RoundedCornerShape(16.dp)
                             )
                             .clickable { onSelectQuietMode(mode) }
@@ -324,14 +326,14 @@ fun HomeScreen(
                             Icon(
                                 painter = painterResource(iconRes),
                                 contentDescription = mode.displayName,
-                                tint = if (selected) BrandOrange else InkSecondary,
+                                tint = if (selected) (if (p.isDark) p.onAccent else p.accent) else p.inkSecondary,
                                 modifier = Modifier.size(19.dp)
                             )
                             Text(
                                 text = mode.displayName,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontSize = 12.sp,
-                                    color = if (selected) BrandOrange else InkPrimary
+                                    color = if (selected) (if (p.isDark) p.onAccent else p.accent) else p.inkPrimary
                                 ),
                                 maxLines = 1
                             )
@@ -341,7 +343,7 @@ fun HomeScreen(
             }
         }
 
-        // "My Locations" section mirroring "My Cards" in reference image #2
+        // "My Locations" section
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionHeaderRow(
                 title = "My Locations",
@@ -359,8 +361,8 @@ fun HomeScreen(
                     ) {
                         PastelIconBadge(
                             iconRes = R.drawable.ic_building,
-                            containerColor = BrandAmberSoft,
-                            iconTint = BrandAmberDeep,
+                            containerColor = p.tertiarySoft,
+                            iconTint = p.tertiaryDeep,
                             size = 46.dp,
                             iconSize = 22.dp,
                             cornerRadius = 14.dp
@@ -373,17 +375,17 @@ fun HomeScreen(
                                     searchQuery.isBlank() -> "No saved locations yet"
                                     else -> "No matches for \"$searchQuery\""
                                 },
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium.copy(color = p.inkPrimary)
                             )
                             Text(
                                 text = "Tap Mark Other Location or + to pin a building.",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, color = p.inkSecondary)
                             )
                         }
                         Icon(
                             painter = painterResource(R.drawable.ic_chevron_right),
                             contentDescription = null,
-                            tint = InkMuted,
+                            tint = p.inkMuted,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -400,8 +402,8 @@ fun HomeScreen(
                         ) {
                             PastelIconBadge(
                                 iconRes = R.drawable.ic_building,
-                                containerColor = if (zone.enabled) BrandTealSoft else BrandAmberSoft,
-                                iconTint = if (zone.enabled) BrandTealDeep else BrandAmberDeep,
+                                containerColor = if (zone.enabled) p.secondarySoft else p.tertiarySoft,
+                                iconTint = if (zone.enabled) p.secondaryDeep else p.tertiaryDeep,
                                 size = 44.dp,
                                 iconSize = 21.dp,
                                 cornerRadius = 13.dp
@@ -410,29 +412,30 @@ fun HomeScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = zone.name,
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium.copy(color = p.inkPrimary)
                                 )
                                 Text(
                                     text = "${zone.radiusMeters.toInt()}m • ${zone.quietMode.displayName}" +
                                         (zone.anchorWifiSsid?.let { " • $it" } ?: ""),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, color = p.inkSecondary)
                                 )
                             }
                             Switch(
                                 checked = zone.enabled,
                                 onCheckedChange = { onToggleBuilding(zone.id, it) },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = PureWhite,
-                                    checkedTrackColor = BrandOrange,
-                                    uncheckedThumbColor = PureWhite,
-                                    uncheckedTrackColor = CardBorder
+                                    checkedThumbColor = p.onAccent,
+                                    checkedTrackColor = p.accent,
+                                    uncheckedThumbColor = p.inkSecondary,
+                                    uncheckedTrackColor = p.surfaceVariant,
+                                    uncheckedBorderColor = p.border
                                 )
                             )
                             Spacer(Modifier.width(4.dp))
                             Icon(
                                 painter = painterResource(R.drawable.ic_trash),
                                 contentDescription = "Delete ${zone.name}",
-                                tint = InkMuted,
+                                tint = p.inkMuted,
                                 modifier = Modifier
                                     .size(20.dp)
                                     .clickable { onDeleteBuilding(zone.id) }

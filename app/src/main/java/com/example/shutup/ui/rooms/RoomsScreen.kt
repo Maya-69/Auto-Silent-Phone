@@ -68,6 +68,7 @@ import com.example.shutup.ui.theme.BrandTealDeep
 import com.example.shutup.ui.theme.BrandTealSoft
 import com.example.shutup.ui.theme.CardBorder
 import com.example.shutup.ui.theme.InkMuted
+import com.example.shutup.ui.theme.LocalShutUpPalette
 import com.example.shutup.ui.theme.PureWhite
 import com.example.shutup.ui.theme.SoftSurface
 import java.text.SimpleDateFormat
@@ -89,6 +90,7 @@ fun RoomsScreen(
     onDeleteRoom: (Long) -> Unit = {},
     onCheckRoomNow: () -> Unit = {}
 ) {
+    val p = LocalShutUpPalette.current
     var segmentIndex by remember { mutableIntStateOf(0) }
 
     Column(
@@ -118,8 +120,8 @@ fun RoomsScreen(
             if (indoorStatus.isMonitoring || rooms.isNotEmpty()) {
                 val active = indoorStatus.isMonitoring
                 ShutUpCard(
-                    containerColor = if (active) BrandTealSoft else BrandAmberSoft,
-                    borderColor = if (active) BrandTeal.copy(alpha = 0.25f) else BrandAmber.copy(alpha = 0.3f),
+                    containerColor = if (active) p.secondarySoft else p.tertiarySoft,
+                    borderColor = p.border,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Row(
@@ -128,7 +130,8 @@ fun RoomsScreen(
                     ) {
                         PastelIconBadge(
                             iconRes = R.drawable.ic_wifi,
-                            containerColor = if (active) BrandTeal else BrandAmberDeep,
+                            containerColor = if (active) p.secondary else p.tertiary,
+                            iconTint = if (p.isDark) p.onAccent else PureWhite,
                             size = 38.dp
                         )
                         Spacer(Modifier.width(10.dp))
@@ -140,7 +143,7 @@ fun RoomsScreen(
                                     indoorStatus.confirmedRoomName != null -> "In ${indoorStatus.confirmedRoomName}"
                                     else -> "Monitoring Building"
                                 },
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp, color = p.inkPrimary)
                             )
                             val subText = if (!active) {
                                 "Tap Check to scan Wi-Fi & resume inside your building."
@@ -154,7 +157,7 @@ fun RoomsScreen(
                                 text = subText,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 12.sp,
-                                    color = if (active) BrandTealDeep else BrandAmberDeep
+                                    color = if (active) p.secondaryDeep else p.tertiaryDeep
                                 )
                             )
                             indoorStatus.lastDiagnostic?.takeIf { it.isNotBlank() && active }?.let { diag ->
@@ -163,15 +166,15 @@ fun RoomsScreen(
                                     text = diag,
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 11.sp,
-                                        color = BrandAmberDeep
+                                        color = p.tertiaryDeep
                                     )
                                 )
                             }
                         }
                         StatusPill(
                             text = if (active) "Check" else "Start",
-                            containerColor = PureWhite,
-                            contentColor = if (active) BrandTealDeep else BrandAmberDeep,
+                            containerColor = p.surface,
+                            contentColor = if (active) p.secondaryDeep else p.tertiaryDeep,
                             modifier = Modifier.clickable(onClick = onCheckRoomNow)
                         )
                     }
@@ -296,10 +299,11 @@ fun RoomsScreen(
                                 checked = room.enabled,
                                 onCheckedChange = { onToggleRoom(room.id, it) },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = PureWhite,
-                                    checkedTrackColor = BrandOrange,
-                                    uncheckedThumbColor = PureWhite,
-                                    uncheckedTrackColor = CardBorder
+                                    checkedThumbColor = p.onAccent,
+                                    checkedTrackColor = p.accent,
+                                    uncheckedThumbColor = p.inkSecondary,
+                                    uncheckedTrackColor = p.surfaceVariant,
+                                    uncheckedBorderColor = p.border
                                 )
                             )
                             Spacer(Modifier.width(6.dp))

@@ -183,11 +183,12 @@ fun ShutUpApp(
                     bottom = if (onboardingDone && !showPermissionsOverlay && !showMarkLocationOverlay && !showMarkRoomOverlay && !showWalkToMapOverlay && selectedBuilding == null) 92.dp else 12.dp
                 )
             ) { data ->
+                val p = com.example.shutup.ui.theme.LocalShutUpPalette.current
                 Snackbar(
                     snackbarData = data,
-                    containerColor = InkPrimary,
-                    contentColor = PureWhite,
-                    actionColor = BrandOrange,
+                    containerColor = if (p.isDark) p.accent else InkPrimary,
+                    contentColor = if (p.isDark) p.onAccent else PureWhite,
+                    actionColor = if (p.isDark) p.onAccent else BrandOrange,
                     shape = RoundedCornerShape(14.dp)
                 )
             }
