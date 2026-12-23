@@ -1,6 +1,10 @@
 # ShutUp (Auto-Silent Phone)
 
-An Android (15+) app that automatically switches your phone to **Vibrate**, **Silent**, **Do Not Disturb (DND)**, or **Ring** when you enter a saved building or room — and restores your previous sound mode when you leave — with minimal battery usage.
+[![Download APK](https://img.shields.io/badge/Download_APK-Android_15%2B-FF6B35?style=for-the-badge&logo=android&logoColor=white)](https://maya-69.github.io/Auto-Silent-Phone/)
+
+An Android (15+) app that automatically switches your phone to **Vibrate**, **Silent**, **Do Not Disturb (DND)**, or **Ring** when you enter a saved building or room — and restores your location or app default when you leave — with minimal battery usage.
+
+> Get the latest APK and verify its SHA-256 checksum on the [Download Page](https://maya-69.github.io/Auto-Silent-Phone/).
 
 ## Goal
 
