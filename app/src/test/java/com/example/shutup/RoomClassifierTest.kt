@@ -154,4 +154,27 @@ class RoomClassifierTest {
         assertTrue(result is RoomMatchResult.Matched)
         assertEquals(31L, (result as RoomMatchResult.Matched).room.id)
     }
+
+    @Test
+    fun relativePatternMatchesAdjacentRoomsDespiteUniformGripShift() {
+        val roomA = RoomProfile(
+            room = RoomZone(id = 41L, buildingId = 10L, floorNumber = 1, name = "Room 101"),
+            fingerprints = mapOf("aa:01" to -50f, "aa:02" to -66f, "aa:03" to -74f)
+        )
+        val roomB = RoomProfile(
+            room = RoomZone(id = 42L, buildingId = 10L, floorNumber = 1, name = "Room 102"),
+            fingerprints = mapOf("aa:01" to -64f, "aa:02" to -52f, "aa:03" to -70f)
+        )
+        // Uniform -6 dBm shift simulating phone placed in pocket/hand
+        val shiftedInRoomA = IndoorScanSample(
+            readings = listOf(
+                WifiApReading("aa:01", rssiDbm = -56),
+                WifiApReading("aa:02", rssiDbm = -72),
+                WifiApReading("aa:03", rssiDbm = -80)
+            )
+        )
+        val result = classifier.classify(shiftedInRoomA, listOf(roomA, roomB), currentlyInsideRoom = true)
+        assertTrue(result is RoomMatchResult.Matched)
+        assertEquals(41L, (result as RoomMatchResult.Matched).room.id)
+    }
 }

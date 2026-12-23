@@ -107,13 +107,14 @@ class MotionGate(context: Context) {
             }
         }
 
-        // 3. Zero-polling Wi-Fi network callback (catches roaming to another college/office AP)
+        // 3. Zero-polling Wi-Fi network callback (catches AP roaming & RSSI shifts >= 6 dBm)
         val cm = connectivityManager
         if (cm != null) {
             val request = NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .build()
             var lastSeenNetwork: Network? = null
+            var lastSignalStrength: Int? = null
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     if (lastSeenNetwork != null && lastSeenNetwork != network) {
@@ -124,6 +125,20 @@ class MotionGate(context: Context) {
                         }
                     }
                     lastSeenNetwork = network
+                }
+
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    val rssi = caps.signalStrength
+                    if (rssi == Int.MIN_VALUE || rssi !in -120..-1) return
+                    val prev = lastSignalStrength
+                    lastSignalStrength = rssi
+                    if (prev != null && kotlin.math.abs(rssi - prev) >= RSSI_SHIFT_TRIGGER_DBM) {
+                        val now = SystemClock.elapsedRealtime()
+                        if ((now - lastFireElapsedMs) >= ROAM_COOLDOWN_MS) {
+                            lastFireElapsedMs = now
+                            onMovementOrRoam()
+                        }
+                    }
                 }
             }
             val ok = runCatching {
@@ -165,8 +180,9 @@ class MotionGate(context: Context) {
     }
 
     private companion object {
-        const val STEPS_PER_ROOM_CHECK = 6
-        const val TRIGGER_COOLDOWN_MS = 12_000L
-        const val ROAM_COOLDOWN_MS = 8_000L
+        const val STEPS_PER_ROOM_CHECK = 4
+        const val TRIGGER_COOLDOWN_MS = 6_000L
+        const val ROAM_COOLDOWN_MS = 6_000L
+        const val RSSI_SHIFT_TRIGGER_DBM = 6
     }
 }

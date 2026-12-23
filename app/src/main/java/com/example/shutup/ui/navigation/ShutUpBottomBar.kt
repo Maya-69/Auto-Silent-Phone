@@ -90,8 +90,8 @@ fun ShutUpBottomBar(
                     spotColor = Color(0x14000000)
                 ),
             shape = RoundedCornerShape(24.dp),
-            color = PureWhite,
-            border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.7f))
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f))
         ) {
             Row(
                 modifier = Modifier
@@ -157,7 +157,7 @@ private fun BottomNavItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val tint = if (selected) BrandOrange else InkMuted
+    val tint = if (selected) BrandOrange else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     Column(
         modifier = Modifier
             .width(58.dp)
@@ -189,15 +189,15 @@ private fun BottomNavItem(
 @Composable
 fun QuickAddLocationSheet(
     onDismiss: () -> Unit,
+    onMarkCurrentLocation: () -> Unit,
     onMarkCurrentRoom: () -> Unit,
-    onMarkOtherLocation: () -> Unit,
-    onWalkToMapRoom: () -> Unit
+    onMarkOtherLocation: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = PureWhite,
+        containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
@@ -208,21 +208,33 @@ fun QuickAddLocationSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Add Quiet Zone",
-                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp)
+                text = "Add Location",
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             )
             Text(
-                text = "Choose how you want to mark a building or specific room.",
-                style = MaterialTheme.typography.bodyMedium
+                text = "Choose how you want to mark a building or room.",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             )
             Spacer(Modifier.height(4.dp))
 
             QuickSheetOption(
+                title = "Mark Current Location",
+                subtitle = "Pin where you are right now using GPS",
+                iconRes = R.drawable.ic_crosshair,
+                iconBg = BrandTeal,
+                onClick = {
+                    onDismiss()
+                    onMarkCurrentLocation()
+                }
+            )
+            QuickSheetOption(
                 title = "Mark Current Room",
-                subtitle = "5–8 s multi-AP Wi-Fi fingerprint capture",
-                badgeLabel = "Phase 5",
-                badgeBg = BrandOrangeSoft,
-                badgeFg = BrandOrange,
+                subtitle = "Scan Wi-Fi, set room size, or mark corners",
                 iconRes = R.drawable.ic_wifi,
                 iconBg = BrandOrange,
                 onClick = {
@@ -232,28 +244,12 @@ fun QuickAddLocationSheet(
             )
             QuickSheetOption(
                 title = "Mark Other Location",
-                subtitle = "OpenStreetMap pin, coordinates & building radius",
-                badgeLabel = "Phase 3",
-                badgeBg = BrandTealSoft,
-                badgeFg = BrandTealDeep,
+                subtitle = "Search or pin any building on the map",
                 iconRes = R.drawable.ic_location_pin,
-                iconBg = BrandTeal,
-                onClick = {
-                    onDismiss()
-                    onMarkOtherLocation()
-                }
-            )
-            QuickSheetOption(
-                title = "Walk-to-Map Room",
-                subtitle = "Optional step + compass outline for the 2D map",
-                badgeLabel = "Phase 5",
-                badgeBg = BrandAmberSoft,
-                badgeFg = BrandAmberDeep,
-                iconRes = R.drawable.ic_motion,
                 iconBg = BrandAmberDeep,
                 onClick = {
                     onDismiss()
-                    onWalkToMapRoom()
+                    onMarkOtherLocation()
                 }
             )
         }
@@ -264,9 +260,6 @@ fun QuickAddLocationSheet(
 private fun QuickSheetOption(
     title: String,
     subtitle: String,
-    badgeLabel: String,
-    badgeBg: Color,
-    badgeFg: Color,
     @DrawableRes iconRes: Int,
     iconBg: Color,
     onClick: () -> Unit
@@ -277,8 +270,8 @@ private fun QuickSheetOption(
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = PureWhite,
-        border = BorderStroke(1.dp, CardBorder)
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Row(
             modifier = Modifier
@@ -296,20 +289,23 @@ private fun QuickSheetOption(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        color = InkPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold
                     )
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            StatusPill(
-                text = badgeLabel,
-                containerColor = badgeBg,
-                contentColor = badgeFg
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
     }

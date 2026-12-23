@@ -40,13 +40,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Ensure Android API 37 platform is installed
+      - name: Set up Android SDK (pre-installed on runner)
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;36.0.0" || sdkmanager "platforms;android-37"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "${SDK_DIR}/cmdline-tools" -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null || true
+            "$SDKMANAGER" "platforms;android-37" "build-tools;36.0.0" || "$SDKMANAGER" "platforms;android-37"
+          fi
+          echo "${SDK_DIR}/platform-tools" >> "$GITHUB_PATH"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew

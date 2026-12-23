@@ -21,6 +21,7 @@ class ZoneEngineCoordinator(
     private val defaultAppModeProvider: () -> com.example.shutup.platform.QuietMode = {
         com.example.shutup.platform.QuietMode.RING
     },
+    private val manualOverrideEnabledProvider: () -> Boolean = { true },
     private val stateMachine: ZoneStateMachine = ZoneStateMachine()
 ) {
     private val lock = Any()
@@ -173,6 +174,7 @@ class ZoneEngineCoordinator(
     }
 
     fun onExternalSoundModeChanged() = synchronized(lock) {
+        if (!manualOverrideEnabledProvider()) return@synchronized
         if (audioController.isLikelySelfChange()) return@synchronized
         val current = _engineState.value
         // Ignore sticky/redundant OS broadcasts when the phone is still in the mode ShutUp applied.

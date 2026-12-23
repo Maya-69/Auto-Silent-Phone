@@ -120,7 +120,25 @@ class RoomClassifier(
             }
 
             if (weightSum <= 0.0) return@mapNotNull null
-            var rmseDbm = sqrt(weightedSqSum / weightSum).toFloat()
+            val rawRmseDbm = sqrt(weightedSqSum / weightSum).toFloat()
+
+            // Blend with mean-centered relative RSSI pattern matching when 2+ APs are shared,
+            // so hand grip/pocket orientation shifts don't hide adjacent rooms 5-10 steps apart.
+            var rmseDbm = if (sharedBssids.size >= 2) {
+                val refMean = sharedBssids.mapNotNull { fp[it] }.average()
+                val liveMean = sharedBssids.mapNotNull { liveByBssid[it] }.average()
+                var centeredSq = 0.0
+                for (bssid in sharedBssids) {
+                    val r = (fp[bssid] ?: continue) - refMean
+                    val l = (liveByBssid[bssid] ?: continue) - liveMean
+                    val d = l - r
+                    centeredSq += d * d
+                }
+                val centeredRmse = sqrt(centeredSq / sharedBssids.size).toFloat()
+                rawRmseDbm * 0.68f + centeredRmse * 0.32f
+            } else {
+                rawRmseDbm
+            }
 
             // Barometer floor differentiation (only when multiple floors exist)
             if (hasMultipleFloors) {

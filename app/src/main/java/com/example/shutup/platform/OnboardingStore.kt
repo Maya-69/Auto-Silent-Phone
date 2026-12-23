@@ -22,10 +22,20 @@ class OnboardingStore(context: Context) {
         get() = QuietMode.fromStorageKey(prefs.getString(KEY_DEFAULT_QUIET_MODE, null))
         set(value) = prefs.edit { putString(KEY_DEFAULT_QUIET_MODE, value.name) }
 
+    var manualOverrideEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MANUAL_OVERRIDE_ENABLED, true)
+        set(value) = prefs.edit { putBoolean(KEY_MANUAL_OVERRIDE_ENABLED, value) }
+
+    var darkModeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DARK_MODE_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(KEY_DARK_MODE_ENABLED, value) }
+
     private companion object {
         const val PREFS_NAME = "shutup_onboarding_prefs"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_AUTO_START_REVIEWED = "auto_start_reviewed"
         const val KEY_DEFAULT_QUIET_MODE = "default_quiet_mode"
+        const val KEY_MANUAL_OVERRIDE_ENABLED = "manual_override_enabled"
+        const val KEY_DARK_MODE_ENABLED = "dark_mode_enabled"
     }
 }

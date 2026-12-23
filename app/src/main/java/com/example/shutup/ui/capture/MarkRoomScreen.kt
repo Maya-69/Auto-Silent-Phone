@@ -1,5 +1,6 @@
 package com.example.shutup.ui.capture
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,9 +29,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,6 +88,9 @@ fun MarkRoomScreen(
     initialBuildingId: Long? = null,
     defaultQuietMode: QuietMode,
     indoorRoomMonitor: IndoorRoomMonitor,
+    cornerFingerprint: CapturedFingerprintResult? = null,
+    cornerCount: Int = 0,
+    onOpenCornerMapper: () -> Unit = {},
     onBack: () -> Unit,
     onNeedBuilding: () -> Unit,
     onRoomSaved: (
@@ -103,6 +112,7 @@ fun MarkRoomScreen(
     var roomName by remember { mutableStateOf("") }
     var floorText by remember { mutableStateOf("0") }
     var quietMode by remember { mutableStateOf(defaultQuietMode) }
+    var roughRadiusMeters by remember { mutableFloatStateOf(4f) }
 
     var isScanning by remember { mutableStateOf(false) }
     var scanStep by remember { mutableIntStateOf(0) }
@@ -110,6 +120,10 @@ fun MarkRoomScreen(
     var lastApCount by remember { mutableIntStateOf(0) }
     var captured by remember { mutableStateOf<CapturedFingerprintResult?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
+
+    val combinedFingerprint = remember(captured, cornerFingerprint) {
+        combineRoomCaptures(center = captured, corners = cornerFingerprint)
+    }
 
     fun startScan() {
         isScanning = true
@@ -315,9 +329,94 @@ fun MarkRoomScreen(
 
                         Spacer(Modifier.height(14.dp))
                         SecondaryWhiteButton(
-                            text = if (captured == null) "Start 5-Second Wi-Fi Scan" else "Re-scan Room",
+                            text = if (captured == null) "Start 5-Second Center Scan" else "Re-scan Room Center",
                             onClick = { if (!isScanning) startScan() }
                         )
+                    }
+
+                    // Rough room radius (always shown) + Optional corner-marking accuracy boost
+                    ShutUpCard(contentPadding = PaddingValues(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Rough Room Size",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                )
+                                Text(
+                                    "Stand in the center and estimate the radius",
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
+                            }
+                            StatusPill(
+                                text = "~${roughRadiusMeters.toInt()} m",
+                                containerColor = BrandTealSoft,
+                                contentColor = BrandTealDeep
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Canvas(modifier = Modifier.size(52.dp)) {
+                                val frac = (roughRadiusMeters / 15f).coerceIn(0.28f, 1f)
+                                val r = (size.minDimension / 2f - 4f) * frac
+                                drawCircle(color = BrandTeal.copy(alpha = 0.18f), radius = r)
+                                drawCircle(color = BrandTeal, radius = r, style = Stroke(width = 3f))
+                                drawCircle(color = BrandOrange, radius = 5f, center = Offset(size.width / 2f, size.height / 2f))
+                            }
+                            Slider(
+                                value = roughRadiusMeters,
+                                onValueChange = { roughRadiusMeters = it },
+                                valueRange = 2f..15f,
+                                steps = 12,
+                                modifier = Modifier.weight(1f),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = BrandOrange,
+                                    activeTrackColor = BrandOrange,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                                )
+                            )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        SecondaryWhiteButton(
+                            text = if (cornerCount >= 3) {
+                                "Corners Added ($cornerCount) — Tap to Re-mark"
+                            } else {
+                                "Optional: Walk Corners for Best Accuracy"
+                            },
+                            onClick = onOpenCornerMapper
+                        )
+                        if (cornerCount >= 3 && captured != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Best accuracy: Center scan + $cornerCount corner scans combined (${combinedFingerprint?.meanRssiByBssid?.size ?: 0} routers).",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 12.sp,
+                                    color = BrandTealDeep
+                                )
+                            )
+                        } else if (cornerCount >= 3) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "$cornerCount corner scans ready. Add a center scan too for best accuracy.",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 12.sp,
+                                    color = BrandTealDeep
+                                )
+                            )
+                        }
                     }
 
                     // Room details form
@@ -409,17 +508,17 @@ fun MarkRoomScreen(
             if (buildings.isNotEmpty()) {
                 Box(modifier = Modifier.padding(vertical = 12.dp)) {
                     PrimaryOrangeButton(
-                        text = "Save Room Fingerprint",
+                        text = "Save Room",
                         enabled = !isScanning,
                         onClick = {
                             val bId = selectedBuildingId
                             val cleanName = ZoneValidators.sanitizeName(roomName)
-                            val snap = captured
+                            val snap = combinedFingerprint
                             when {
                                 bId == null -> errorText = "Select a building first."
                                 cleanName.isEmpty() -> errorText = "Enter a room name."
                                 snap == null || snap.meanRssiByBssid.isEmpty() ->
-                                    errorText = "Run the Wi-Fi scan first so ShutUp can recognize this room."
+                                    errorText = "Run the center Wi-Fi scan or mark corners first."
                                 else -> {
                                     val floor = floorText.toIntOrNull() ?: 0
                                     onRoomSaved(bId, floor, cleanName, quietMode, snap)
@@ -431,4 +530,37 @@ fun MarkRoomScreen(
             }
         }
     }
+}
+
+private fun combineRoomCaptures(
+    center: CapturedFingerprintResult?,
+    corners: CapturedFingerprintResult?
+): CapturedFingerprintResult? {
+    if (center == null && corners == null) return null
+    if (center == null) return corners
+    if (corners == null) return center
+    val allBssids = center.meanRssiByBssid.keys + corners.meanRssiByBssid.keys
+    val merged = buildMap<String, Float> {
+        for (b in allBssids) {
+            val c = center.meanRssiByBssid[b]
+            val k = corners.meanRssiByBssid[b]
+            put(
+                b,
+                when {
+                    c != null && k != null -> c * 0.55f + k * 0.45f
+                    c != null -> c
+                    else -> k!!
+                }
+            )
+        }
+    }
+    val pressure = when {
+        center.pressureHpa != null && corners.pressureHpa != null -> (center.pressureHpa + corners.pressureHpa) / 2f
+        else -> center.pressureHpa ?: corners.pressureHpa
+    }
+    return CapturedFingerprintResult(
+        meanRssiByBssid = merged,
+        pressureHpa = pressure,
+        sampleCount = center.sampleCount + corners.sampleCount
+    )
 }

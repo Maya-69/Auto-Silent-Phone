@@ -1,8 +1,13 @@
 package com.example.shutup.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+
+val LocalShutUpDarkTheme = staticCompositionLocalOf { false }
 
 private val ShutUpLightColorScheme = lightColorScheme(
     primary = BrandOrange,
@@ -27,17 +32,40 @@ private val ShutUpLightColorScheme = lightColorScheme(
     outlineVariant = DividerHairline
 )
 
-/**
- * ShutUp warm light theme (Cream / Orange / Teal / Amber).
- * A Black / Dark theme variant is intentionally planned for a future phase.
- */
+private val ShutUpDarkColorScheme = darkColorScheme(
+    primary = BrandOrange,
+    onPrimary = PureWhite,
+    primaryContainer = DarkAmbientOrange,
+    onPrimaryContainer = BrandOrangeChip,
+    secondary = BrandTeal,
+    onSecondary = PureWhite,
+    secondaryContainer = DarkAmbientTeal,
+    onSecondaryContainer = AmbientMintGlow,
+    tertiary = BrandAmber,
+    onTertiary = InkPrimary,
+    tertiaryContainer = DarkSoftSurface,
+    onTertiaryContainer = BrandAmber,
+    background = DarkBackground,
+    onBackground = DarkInkPrimary,
+    surface = DarkSurface,
+    onSurface = DarkInkPrimary,
+    surfaceVariant = DarkSoftSurface,
+    onSurfaceVariant = DarkInkSecondary,
+    outline = DarkCardBorder,
+    outlineVariant = DarkDividerHairline
+)
+
 @Composable
 fun ShutUpTheme(
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = ShutUpLightColorScheme,
-        typography = ShutUpTypography,
-        content = content
-    )
+    val scheme = if (darkTheme) ShutUpDarkColorScheme else ShutUpLightColorScheme
+    CompositionLocalProvider(LocalShutUpDarkTheme provides darkTheme) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = ShutUpTypography,
+            content = content
+        )
+    }
 }

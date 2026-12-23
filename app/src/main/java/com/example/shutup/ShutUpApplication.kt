@@ -60,7 +60,8 @@ class ShutUpApplication : Application() {
         zoneCoordinator = ZoneEngineCoordinator(
             repository = repository,
             audioController = audioModeController,
-            defaultAppModeProvider = { onboardingStore.defaultQuietMode }
+            defaultAppModeProvider = { onboardingStore.defaultQuietMode },
+            manualOverrideEnabledProvider = { onboardingStore.manualOverrideEnabled }
         )
         indoorRoomMonitor = IndoorRoomMonitor(
             signalProvider = WifiRssiSignalProvider(this),

@@ -352,8 +352,8 @@ class IndoorRoomMonitor(
     }
 
     private companion object {
-        const val SETTLE_AFTER_MOTION_MS = 2800L
-        const val FOLLOW_UP_CONFIRM_MS = 2500L
-        const val INSTANT_SWITCH_CONFIDENCE = 0.62f
+        const val SETTLE_AFTER_MOTION_MS = 1800L
+        const val FOLLOW_UP_CONFIRM_MS = 2000L
+        const val INSTANT_SWITCH_CONFIDENCE = 0.58f
     }
 }

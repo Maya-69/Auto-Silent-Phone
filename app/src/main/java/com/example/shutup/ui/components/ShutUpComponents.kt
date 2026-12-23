@@ -53,33 +53,35 @@ import com.example.shutup.R
 import com.example.shutup.ui.theme.AmbientMintGlow
 import com.example.shutup.ui.theme.AmbientPeachGlow
 import com.example.shutup.ui.theme.BrandOrange
-import com.example.shutup.ui.theme.CardBorder
-import com.example.shutup.ui.theme.CreamBackground
-import com.example.shutup.ui.theme.InkMuted
-import com.example.shutup.ui.theme.InkPrimary
-import com.example.shutup.ui.theme.InkSecondary
+import com.example.shutup.ui.theme.DarkAmbientOrange
+import com.example.shutup.ui.theme.DarkAmbientTeal
+import com.example.shutup.ui.theme.LocalShutUpDarkTheme
 import com.example.shutup.ui.theme.PureWhite
-import com.example.shutup.ui.theme.SoftSurface
 
 /**
- * Full-screen warm pastel ambient backdrop matching the reference UI.
+ * Full-screen ambient backdrop supporting both Warm Light and Dark themes.
  */
 @Composable
 fun WarmGradientCanvas(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isDark = LocalShutUpDarkTheme.current
+    val bg = MaterialTheme.colorScheme.background
+    val topGlow = if (isDark) DarkAmbientOrange else AmbientPeachGlow
+    val bottomGlow = if (isDark) DarkAmbientTeal else AmbientMintGlow
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CreamBackground)
+            .background(bg)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(AmbientPeachGlow.copy(alpha = 0.72f), Color.Transparent),
+                    colors = listOf(topGlow.copy(alpha = if (isDark) 0.55f else 0.72f), Color.Transparent),
                     center = Offset(w * 0.92f, h * 0.06f),
                     radius = w * 0.85f
                 ),
@@ -88,7 +90,7 @@ fun WarmGradientCanvas(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(AmbientMintGlow.copy(alpha = 0.65f), Color.Transparent),
+                    colors = listOf(bottomGlow.copy(alpha = if (isDark) 0.50f else 0.65f), Color.Transparent),
                     center = Offset(w * 0.12f, h * 0.86f),
                     radius = w * 0.90f
                 ),
@@ -104,8 +106,8 @@ fun WarmGradientCanvas(
 fun ShutUpCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 22.dp,
-    containerColor: Color = PureWhite,
-    borderColor: Color = CardBorder.copy(alpha = 0.8f),
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    borderColor: Color = MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
     contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
@@ -330,6 +332,10 @@ fun SearchBarField(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
+    val surface = MaterialTheme.colorScheme.surface
+    val border = MaterialTheme.colorScheme.outline
+    val textMain = MaterialTheme.colorScheme.onSurface
+    val textHint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -341,8 +347,8 @@ fun SearchBarField(
                 spotColor = Color(0x0D000000)
             ),
         shape = RoundedCornerShape(16.dp),
-        color = PureWhite,
-        border = BorderStroke(1.dp, CardBorder.copy(alpha = 0.7f))
+        color = surface,
+        border = BorderStroke(1.dp, border.copy(alpha = 0.8f))
     ) {
         Row(
             modifier = Modifier
@@ -353,7 +359,7 @@ fun SearchBarField(
             Icon(
                 painter = painterResource(R.drawable.ic_search),
                 contentDescription = "Search",
-                tint = InkMuted,
+                tint = textHint,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(10.dp))
@@ -361,14 +367,14 @@ fun SearchBarField(
                 if (query.isEmpty()) {
                     Text(
                         text = placeholder,
-                        style = MaterialTheme.typography.bodyLarge.copy(color = InkMuted)
+                        style = MaterialTheme.typography.bodyLarge.copy(color = textHint)
                     )
                 }
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = InkPrimary),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = textMain),
                     cursorBrush = SolidColor(BrandOrange),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -384,9 +390,12 @@ fun ShutUpFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg by animateColorAsState(if (selected) PureWhite else PureWhite.copy(alpha = 0.72f), label = "chipBg")
-    val border by animateColorAsState(if (selected) BrandOrange else CardBorder, label = "chipBorder")
-    val textColor by animateColorAsState(if (selected) BrandOrange else InkSecondary, label = "chipText")
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outline
+    val onVariant = MaterialTheme.colorScheme.onSurfaceVariant
+    val bg by animateColorAsState(if (selected) surface else surface.copy(alpha = 0.76f), label = "chipBg")
+    val border by animateColorAsState(if (selected) BrandOrange else outline, label = "chipBorder")
+    val textColor by animateColorAsState(if (selected) BrandOrange else onVariant, label = "chipText")
 
     Box(
         modifier = modifier
@@ -415,13 +424,16 @@ fun SegmentedPillToggle(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outline
+    val onVariant = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(46.dp),
         shape = RoundedCornerShape(50),
-        color = PureWhite,
-        border = BorderStroke(1.dp, CardBorder)
+        color = surface,
+        border = BorderStroke(1.dp, outline)
     ) {
         Row(
             modifier = Modifier
@@ -436,7 +448,7 @@ fun SegmentedPillToggle(
                     label = "segBg"
                 )
                 val fg by animateColorAsState(
-                    if (isSelected) PureWhite else InkSecondary,
+                    if (isSelected) PureWhite else onVariant,
                     label = "segFg"
                 )
                 Box(
@@ -507,22 +519,25 @@ fun SecondaryWhiteButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val surface = MaterialTheme.colorScheme.surface
+    val outline = MaterialTheme.colorScheme.outline
+    val onSurface = MaterialTheme.colorScheme.onSurface
     OutlinedButton(
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, CardBorder),
+        border = BorderStroke(1.dp, outline),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = PureWhite,
-            contentColor = InkPrimary
+            containerColor = surface,
+            contentColor = onSurface
         )
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge.copy(
-                color = InkPrimary,
+                color = onSurface,
                 fontSize = 15.sp
             )
         )
@@ -540,7 +555,7 @@ fun SettingsRowItem(
         Icon(
             painter = painterResource(R.drawable.ic_chevron_right),
             contentDescription = null,
-            tint = InkMuted,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(18.dp)
         )
     },
@@ -565,14 +580,20 @@ fun SettingsRowItem(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -597,12 +618,12 @@ fun SectionHeaderRow(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge
+            style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface)
         )
         if (actionLabel != null && onActionClick != null) {
             Text(
                 text = actionLabel,
-                style = MaterialTheme.typography.labelLarge.copy(color = InkSecondary),
+                style = MaterialTheme.typography.labelLarge.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onActionClick)
@@ -617,7 +638,7 @@ fun WarmProgressTrack(
     progress: Float,
     modifier: Modifier = Modifier,
     fillColor: Color = BrandOrange,
-    trackColor: Color = SoftSurface
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     Box(

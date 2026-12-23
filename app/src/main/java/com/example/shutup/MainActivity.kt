@@ -16,6 +16,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,15 +69,37 @@ class MainActivity : ComponentActivity() {
             )
         )
         setContent {
-            ShutUpTheme {
-                ShutUpApp()
+            val app = applicationContext as ShutUpApplication
+            var isDark by remember { mutableStateOf(app.onboardingStore.darkModeEnabled) }
+            LaunchedEffect(isDark) {
+                val style = if (isDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(
+                        scrim = android.graphics.Color.TRANSPARENT,
+                        darkScrim = android.graphics.Color.TRANSPARENT
+                    )
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            ShutUpTheme(darkTheme = isDark) {
+                ShutUpApp(
+                    darkModeEnabled = isDark,
+                    onToggleDarkMode = { enabled ->
+                        isDark = enabled
+                        app.onboardingStore.darkModeEnabled = enabled
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-fun ShutUpApp() {
+fun ShutUpApp(
+    darkModeEnabled: Boolean = false,
+    onToggleDarkMode: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val app = context.applicationContext as ShutUpApplication
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -99,14 +122,20 @@ fun ShutUpApp() {
     }
     var showPermissionsOverlay by rememberSaveable { mutableStateOf(false) }
     var showMarkLocationOverlay by rememberSaveable { mutableStateOf(false) }
+    var markLocationAsCurrent by rememberSaveable { mutableStateOf(false) }
     var showMarkRoomOverlay by rememberSaveable { mutableStateOf(false) }
     var showWalkToMapOverlay by rememberSaveable { mutableStateOf(false) }
+    var cornerFingerprint by remember {
+        mutableStateOf<com.example.shutup.engine.indoor.CapturedFingerprintResult?>(null)
+    }
+    var cornerCount by rememberSaveable { mutableStateOf(0) }
     var selectedBuildingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var preselectedRoomBuildingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val selectedBuilding = remember(buildings, selectedBuildingId) {
         selectedBuildingId?.let { id -> buildings.firstOrNull { it.id == id } }
     }
     var defaultQuietMode by remember { mutableStateOf(onboardingStore.defaultQuietMode) }
+    var manualOverrideEnabled by remember { mutableStateOf(onboardingStore.manualOverrideEnabled) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var showAddSheet by rememberSaveable { mutableStateOf(false) }
 
@@ -203,14 +232,19 @@ fun ShutUpApp() {
             showMarkLocationOverlay -> {
                 MarkLocationScreen(
                     defaultQuietMode = defaultQuietMode,
-                    onBack = { showMarkLocationOverlay = false },
+                    isCurrentLocationMode = markLocationAsCurrent,
+                    onBack = {
+                        showMarkLocationOverlay = false
+                        markLocationAsCurrent = false
+                    },
                     onSave = { zone ->
                         val saved = app.repository.insertBuilding(zone)
                         app.geofenceManager.syncAllEnabledBuildings { synced ->
-                            val status = if (synced) "Geofence active." else "Saved (grant Background Location to activate)."
+                            val status = if (synced) "Active." else "Saved (grant Background Location to activate)."
                             showMessage("Saved \"${saved.name}\". $status")
                         }
                         showMarkLocationOverlay = false
+                        markLocationAsCurrent = false
                     },
                     onShowMessage = ::showMessage
                 )
@@ -222,13 +256,24 @@ fun ShutUpApp() {
                     initialBuildingId = preselectedRoomBuildingId,
                     defaultQuietMode = defaultQuietMode,
                     indoorRoomMonitor = app.indoorRoomMonitor,
+                    cornerFingerprint = cornerFingerprint,
+                    cornerCount = cornerCount,
+                    onOpenCornerMapper = {
+                        showMarkRoomOverlay = false
+                        showWalkToMapOverlay = true
+                    },
                     onBack = {
                         showMarkRoomOverlay = false
                         preselectedRoomBuildingId = null
+                        cornerFingerprint = null
+                        cornerCount = 0
                     },
                     onNeedBuilding = {
                         showMarkRoomOverlay = false
                         preselectedRoomBuildingId = null
+                        cornerFingerprint = null
+                        cornerCount = 0
+                        markLocationAsCurrent = false
                         showMarkLocationOverlay = true
                     },
                     onRoomSaved = { buildingId, floor, name, mode, fp ->
@@ -247,20 +292,29 @@ fun ShutUpApp() {
                         showMarkRoomOverlay = false
                         val returnToBuilding = preselectedRoomBuildingId != null
                         preselectedRoomBuildingId = null
+                        cornerFingerprint = null
+                        cornerCount = 0
                         if (!returnToBuilding) {
                             selectedBuildingId = buildingId
                         }
-                        showMessage("Saved room \"$name\" (${fp.meanRssiByBssid.size} APs).")
+                        showMessage("Saved room \"$name\".")
                     }
                 )
             }
 
             showWalkToMapOverlay -> {
                 WalkToMapScreen(
-                    onBack = { showWalkToMapOverlay = false },
-                    onContinueToWifiScan = {
+                    indoorRoomMonitor = app.indoorRoomMonitor,
+                    onBack = {
                         showWalkToMapOverlay = false
                         showMarkRoomOverlay = true
+                    },
+                    onFinishWithCorners = { mergedFp, count ->
+                        cornerFingerprint = mergedFp
+                        cornerCount = count
+                        showWalkToMapOverlay = false
+                        showMarkRoomOverlay = true
+                        showMessage("Added $count room corners for better accuracy.")
                     }
                 )
             }
@@ -418,7 +472,18 @@ fun ShutUpApp() {
                             AppTab.SETTINGS -> SettingsScreen(
                                 permissions = permissionSnapshot,
                                 defaultQuietMode = defaultQuietMode,
+                                manualOverrideEnabled = manualOverrideEnabled,
+                                darkModeEnabled = darkModeEnabled,
                                 onCycleQuietMode = ::cycleQuietMode,
+                                onToggleManualOverride = { enabled ->
+                                    manualOverrideEnabled = enabled
+                                    onboardingStore.manualOverrideEnabled = enabled
+                                    showMessage(
+                                        if (enabled) "Manual override enabled."
+                                        else "Manual override disabled."
+                                    )
+                                },
+                                onToggleDarkMode = onToggleDarkMode,
                                 onOpenPermissions = { showPermissionsOverlay = true },
                                 onOpenAutoStart = {
                                     OemBatteryHelper.openAutoStartSettings(context)
@@ -451,9 +516,19 @@ fun ShutUpApp() {
                 if (showAddSheet) {
                     QuickAddLocationSheet(
                         onDismiss = { showAddSheet = false },
-                        onMarkCurrentRoom = { showMarkRoomOverlay = true },
-                        onMarkOtherLocation = { showMarkLocationOverlay = true },
-                        onWalkToMapRoom = { showWalkToMapOverlay = true }
+                        onMarkCurrentLocation = {
+                            markLocationAsCurrent = true
+                            showMarkLocationOverlay = true
+                        },
+                        onMarkCurrentRoom = {
+                            cornerFingerprint = null
+                            cornerCount = 0
+                            showMarkRoomOverlay = true
+                        },
+                        onMarkOtherLocation = {
+                            markLocationAsCurrent = false
+                            showMarkLocationOverlay = true
+                        }
                     )
                 }
             }

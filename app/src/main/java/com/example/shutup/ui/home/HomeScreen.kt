@@ -131,14 +131,17 @@ fun HomeScreen(
                 Column {
                     Text(
                         text = "ShutUp",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     )
                     Text(
                         text = when {
                             !permissions.allRequiredGranted -> "Permissions Needed"
                             isHoldingSignalDrop && activeZoneName != null -> "Holding • $activeZoneName"
                             activeZoneName != null -> "Inside • $activeZoneName"
-                            else -> "StandBy • Low Battery"
+                            else -> "Ready"
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 12.sp,
@@ -366,7 +369,7 @@ fun HomeScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = when {
-                                    selectedFilterIndex == 3 -> "Room Wi-Fi zones coming in Phase 4–5"
+                                    selectedFilterIndex == 3 -> "Open a saved location to view rooms"
                                     searchQuery.isBlank() -> "No saved locations yet"
                                     else -> "No matches for \"$searchQuery\""
                                 },
@@ -436,40 +439,6 @@ fun HomeScreen(
                             )
                         }
                     }
-                }
-            }
-
-            // Standby battery safety indicator card
-            ShutUpCard(
-                contentPadding = PaddingValues(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PastelIconBadge(
-                        iconRes = R.drawable.ic_battery,
-                        containerColor = BrandTealSoft,
-                        iconTint = BrandTeal,
-                        size = 42.dp,
-                        cornerRadius = 13.dp
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "StandBy Battery Guard",
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp)
-                        )
-                        Text(
-                            text = "Manual override pauses until exit • Hold-state on router drop",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
-                        )
-                    }
-                    StatusPill(
-                        text = "On",
-                        containerColor = BrandTealSoft,
-                        contentColor = BrandTealDeep
-                    )
                 }
             }
         }

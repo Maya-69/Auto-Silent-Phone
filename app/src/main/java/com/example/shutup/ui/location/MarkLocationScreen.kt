@@ -105,6 +105,7 @@ import kotlin.math.roundToInt
 @Composable
 fun MarkLocationScreen(
     defaultQuietMode: QuietMode,
+    isCurrentLocationMode: Boolean = false,
     onBack: () -> Unit,
     onSave: (BuildingZone) -> Unit,
     onShowMessage: (String) -> Unit
@@ -217,7 +218,7 @@ fun MarkLocationScreen(
     }
 
     // Center automatically on last known location once when opening
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isCurrentLocationMode) {
         val hasFine = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.ACCESS_FINE_LOCATION
@@ -229,6 +230,9 @@ fun MarkLocationScreen(
                         userGpsLat = loc.latitude
                         userGpsLon = loc.longitude
                         updateCoords(loc.latitude, loc.longitude)
+                        if (isCurrentLocationMode) {
+                            zoom = 17
+                        }
                     }
                 }
             }
@@ -292,10 +296,13 @@ fun MarkLocationScreen(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Mark Location", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "OpenStreetMap • drag to aim pin",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                        text = if (isCurrentLocationMode) "Mark Current Location" else "Mark Other Location",
+                        style = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onBackground)
+                    )
+                    Text(
+                        text = if (isCurrentLocationMode) "Centered on your GPS • drag to adjust" else "Search or drag map to place pin",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                 }
                 StatusPill(

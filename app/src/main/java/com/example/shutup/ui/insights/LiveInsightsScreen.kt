@@ -113,11 +113,14 @@ fun LiveInsightsScreen(
     ) {
         Text(
             text = "Insights",
-            style = MaterialTheme.typography.displayLarge.copy(fontSize = 26.sp)
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = 26.sp,
+                color = MaterialTheme.colorScheme.onBackground
+            )
         )
         Text(
-            text = "Live room automation activity and battery guard.",
-            style = MaterialTheme.typography.bodyMedium
+            text = "Your recent automatic sound switches and power usage.",
+            style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
         )
 
         Row(
@@ -215,16 +218,16 @@ fun LiveInsightsScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (indoorStatus.isMonitoring) "Battery Guard: Motion-Gated" else "Battery Guard: StandBy",
-                        style = MaterialTheme.typography.titleMedium
+                        text = if (indoorStatus.isMonitoring) "Active Inside Saved Location" else "Idle — Saving Battery",
+                        style = MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface)
                     )
                     Text(
                         text = if (indoorStatus.isMonitoring) {
-                            "Inside saved building • Last scan: ${indoorStatus.lastScanApCount} APs • Scans only after movement."
+                            "Last check saw ${indoorStatus.lastScanApCount} Wi-Fi routers • Scans only when you move."
                         } else {
-                            "Outside saved buildings • 0 indoor Wi-Fi scans running."
+                            "Outside saved locations • No indoor Wi-Fi scans running."
                         },
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                     )
                 }
             }
