@@ -26,21 +26,23 @@ class PermissionModelsTest {
         val empty = PermissionStateSnapshot()
         assertFalse(empty.allRequiredGranted)
         assertEquals(0, empty.requiredGrantedCount)
-        assertEquals(6, empty.requiredTotalCount)
+        assertEquals(3, empty.requiredTotalCount)
+        assertEquals(5, empty.optionalTotalCount)
         assertEquals(0f, empty.progressFraction, 0.0001f)
 
         val requiredOnly = PermissionStateSnapshot(
             locationGranted = true,
-            backgroundLocationGranted = true,
             nearbyWifiGranted = true,
             notificationPolicyGranted = true,
-            activityRecognitionGranted = true,
-            batteryUnrestricted = true,
+            backgroundLocationGranted = false,
+            activityRecognitionGranted = false,
+            batteryUnrestricted = false,
             autoStartReviewed = false,
             notificationsGranted = false
         )
         assertTrue(requiredOnly.allRequiredGranted)
         assertTrue(requiredOnly.missingRequired.isEmpty())
+        assertEquals(0, requiredOnly.optionalGrantedCount)
         assertEquals(1f, requiredOnly.progressFraction, 0.0001f)
     }
 
@@ -48,17 +50,17 @@ class PermissionModelsTest {
     fun permissionSnapshotReportsPartialProgress() {
         val partial = PermissionStateSnapshot(
             locationGranted = true,
-            nearbyWifiGranted = true,
-            notificationPolicyGranted = true
+            backgroundLocationGranted = true,
+            batteryUnrestricted = true
         )
         assertFalse(partial.allRequiredGranted)
-        assertEquals(3, partial.requiredGrantedCount)
-        assertEquals(0.5f, partial.progressFraction, 0.0001f)
+        assertEquals(1, partial.requiredGrantedCount)
+        assertEquals(2, partial.optionalGrantedCount)
+        assertEquals(1f / 3f, partial.progressFraction, 0.0001f)
         assertEquals(
             listOf(
-                PermissionKey.BACKGROUND_LOCATION,
-                PermissionKey.ACTIVITY_RECOGNITION,
-                PermissionKey.BATTERY_OPTIMIZATION
+                PermissionKey.NEARBY_WIFI,
+                PermissionKey.NOTIFICATION_POLICY
             ),
             partial.missingRequired
         )

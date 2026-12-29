@@ -4,6 +4,15 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,6 +86,7 @@ import com.example.shutup.ui.theme.BrandTealSoft
 import com.example.shutup.ui.theme.CardBorder
 import com.example.shutup.ui.theme.InkPrimary
 import com.example.shutup.ui.theme.InkSecondary
+import com.example.shutup.ui.theme.LocalShutUpPalette
 import com.example.shutup.ui.theme.PureWhite
 
 @Composable
@@ -89,6 +99,7 @@ fun OnboardingFlowScreen(
     onComplete: () -> Unit
 ) {
     val context = LocalContext.current
+    val p = LocalShutUpPalette.current
     var pageIndex by remember(startOnPermissions) { mutableIntStateOf(if (startOnPermissions) 2 else 0) }
     val oemFamily = remember { OemBatteryHelper.currentOemFamily() }
 
@@ -165,21 +176,21 @@ fun OnboardingFlowScreen(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(PureWhite)
+                            .background(p.surface)
                             .clickable(onClick = onComplete),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_back),
                             contentDescription = "Back",
-                            tint = InkPrimary,
+                            tint = p.inkPrimary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "Permissions & Battery",
-                        style = MaterialTheme.typography.titleLarge
+                        text = "Permissions",
+                        style = MaterialTheme.typography.titleLarge.copy(color = p.inkPrimary)
                     )
                 }
             } else {
@@ -193,13 +204,14 @@ fun OnboardingFlowScreen(
                 ) {
                     repeat(3) { index ->
                         val active = index == pageIndex
+                        val dotWidth by animateDpAsState(if (active) 24.dp else 8.dp, label = "dotW")
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 4.dp)
                                 .height(6.dp)
-                                .width(if (active) 24.dp else 8.dp)
+                                .width(dotWidth)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (active) BrandOrange else BrandOrange.copy(alpha = 0.22f))
+                                .background(if (active) p.accent else p.accent.copy(alpha = 0.22f))
                         )
                     }
                 }
@@ -247,22 +259,23 @@ fun OnboardingFlowScreen(
             } else {
                 PrimaryOrangeButton(
                     text = if (permissions.allRequiredGranted) {
-                        if (startOnPermissions) "Done" else "Continue to Home"
+                        if (startOnPermissions) "Done" else "Continue"
                     } else {
-                        "Grant Required (${permissions.requiredGrantedCount}/${permissions.requiredTotalCount})"
+                        "Grant Core (${permissions.requiredGrantedCount}/${permissions.requiredTotalCount})"
                     },
-                    enabled = permissions.allRequiredGranted,
+                    enabled = permissions.allRequiredGranted || startOnPermissions,
                     onClick = onComplete
                 )
-                if (!permissions.allRequiredGranted) {
-                    Spacer(Modifier.height(8.dp))
+                if (!permissions.allRequiredGranted && !startOnPermissions) {
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryWhiteButton(
+                        text = "Set Up Later",
+                        onClick = onComplete
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (startOnPermissions) {
-                            "Required permissions keep room detection accurate in the background."
-                        } else {
-                            "Finish required permissions above to unlock automatic room silencing."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Only 3 core permissions are needed. You can add optional ones anytime in Settings.",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = p.inkSecondary),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -470,6 +483,13 @@ private fun PermissionChecklistContent(
     onRequest: (PermissionKey) -> Unit,
     onRefresh: () -> Unit
 ) {
+    val p = LocalShutUpPalette.current
+    var showOptional by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (showOptional) 90f else 0f,
+        label = "optionalChevron"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -487,91 +507,86 @@ private fun PermissionChecklistContent(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Setup Checklist",
-                        style = MaterialTheme.typography.titleLarge
+                        text = "Essential Setup",
+                        style = MaterialTheme.typography.titleLarge.copy(color = p.inkPrimary)
                     )
                     Text(
-                        text = "${permissions.requiredGrantedCount} of ${permissions.requiredTotalCount} required granted • $oemLabel",
-                        style = MaterialTheme.typography.bodyMedium
+                        text = "${permissions.requiredGrantedCount} of ${permissions.requiredTotalCount} core permissions granted",
+                        style = MaterialTheme.typography.bodyMedium.copy(color = p.inkSecondary)
                     )
                 }
                 StatusPill(
-                    text = if (permissions.allRequiredGranted) "Ready" else "Action",
-                    containerColor = if (permissions.allRequiredGranted) BrandTealSoft else BrandOrangeSoft,
-                    contentColor = if (permissions.allRequiredGranted) BrandTealDeep else BrandOrange
+                    text = if (permissions.allRequiredGranted) "Ready" else "3 Needed",
+                    containerColor = if (permissions.allRequiredGranted) p.secondarySoft else p.accentSoft,
+                    contentColor = if (permissions.allRequiredGranted) p.secondaryDeep else p.accent
                 )
             }
             Spacer(Modifier.height(12.dp))
             WarmProgressTrack(
                 progress = permissions.progressFraction,
-                fillColor = if (permissions.allRequiredGranted) BrandTeal else BrandOrange
+                fillColor = if (permissions.allRequiredGranted) p.secondary else p.accent
             )
         }
 
-        PermissionKey.entries.forEach { key ->
-            val granted = permissions.isGranted(key)
-            val (iconRes, badgeBg, badgeTint) = permissionVisuals(key)
+        permissions.requiredKeys.forEach { key ->
+            PermissionRowCard(
+                key = key,
+                granted = permissions.isGranted(key),
+                onRequest = onRequest
+            )
+        }
 
-            ShutUpCard(
-                cornerRadius = 18.dp,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                onClick = { onRequest(key) }
+        // Collapsible optional section keeps first-time setup calm and uncluttered
+        ShutUpCard(
+            cornerRadius = 18.dp,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            containerColor = p.surfaceVariant.copy(alpha = 0.7f),
+            onClick = { showOptional = !showOptional }
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PastelIconBadge(
-                        iconRes = iconRes,
-                        containerColor = if (granted) BrandTealSoft else badgeBg,
-                        iconTint = if (granted) BrandTeal else badgeTint,
-                        size = 40.dp
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Optional (${permissions.optionalGrantedCount}/${permissions.optionalTotalCount})",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 14.sp,
+                            color = p.inkPrimary
+                        )
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = key.title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
-                            )
-                            if (!key.requiredForCore) {
-                                Text(
-                                    text = "Optional",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                        Text(
-                            text = key.description,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp)
+                    Text(
+                        text = "Screen-off reliability & extras • $oemLabel",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 12.sp,
+                            color = p.inkSecondary
                         )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    if (granted) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(BrandTeal),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = "Granted",
-                                tint = PureWhite,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    } else {
-                        StatusPill(
-                            text = if (key == PermissionKey.AUTO_START) "Open" else "Allow",
-                            containerColor = if (key.requiredForCore) BrandOrangeSoft else BrandAmberSoft,
-                            contentColor = if (key.requiredForCore) BrandOrange else BrandAmberDeep
-                        )
-                    }
+                    )
+                }
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = if (showOptional) "Collapse" else "Expand",
+                    tint = p.inkSecondary,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .rotate(chevronRotation)
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showOptional,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                permissions.optionalKeys.forEach { key ->
+                    PermissionRowCard(
+                        key = key,
+                        granted = permissions.isGranted(key),
+                        onRequest = onRequest
+                    )
                 }
             }
         }
@@ -581,6 +596,93 @@ private fun PermissionChecklistContent(
             onClick = onRefresh
         )
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun PermissionRowCard(
+    key: PermissionKey,
+    granted: Boolean,
+    onRequest: (PermissionKey) -> Unit
+) {
+    val p = LocalShutUpPalette.current
+    val (iconRes, badgeBg, badgeTint) = permissionVisuals(key)
+
+    ShutUpCard(
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        onClick = { onRequest(key) }
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PastelIconBadge(
+                iconRes = iconRes,
+                containerColor = if (p.isDark) {
+                    if (granted) p.accent else p.surfaceVariant
+                } else {
+                    if (granted) BrandTealSoft else badgeBg
+                },
+                iconTint = if (p.isDark) {
+                    if (granted) p.onAccent else p.inkPrimary
+                } else {
+                    if (granted) BrandTeal else badgeTint
+                },
+                size = 40.dp
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = key.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 14.sp,
+                            color = p.inkPrimary
+                        )
+                    )
+                    if (!key.requiredForCore) {
+                        Text(
+                            text = "Optional",
+                            style = MaterialTheme.typography.labelSmall.copy(color = p.inkMuted)
+                        )
+                    }
+                }
+                Text(
+                    text = key.description,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 12.sp,
+                        color = p.inkSecondary
+                    )
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            if (granted) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(p.secondary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = "Granted",
+                        tint = p.onSecondary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else {
+                StatusPill(
+                    text = if (key == PermissionKey.AUTO_START) "Open" else "Allow",
+                    containerColor = if (key.requiredForCore) p.accentSoft else p.tertiarySoft,
+                    contentColor = if (key.requiredForCore) p.accent else p.tertiaryDeep
+                )
+            }
+        }
     }
 }
 

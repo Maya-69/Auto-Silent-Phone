@@ -31,39 +31,39 @@ enum class PermissionKey(
         description = "Detects when you arrive at a saved campus or building.",
         requiredForCore = true
     ),
-    BACKGROUND_LOCATION(
-        title = "Background Location",
-        description = "Set to \"Allow all the time\" so zones work with the screen off.",
-        requiredForCore = true
-    ),
     NEARBY_WIFI(
         title = "Nearby Wi-Fi Devices",
-        description = "Reads multi-AP Wi-Fi signal fingerprints for room-level accuracy.",
+        description = "Reads multi-AP Wi-Fi signals for room-level accuracy.",
         requiredForCore = true
     ),
     NOTIFICATION_POLICY(
         title = "Do Not Disturb Access",
-        description = "Allows ShutUp to switch Vibrate, Silent, and DND cleanly.",
+        description = "Lets ShutUp switch Vibrate, Silent, DND, and Ring cleanly.",
         requiredForCore = true
     ),
-    ACTIVITY_RECOGNITION(
-        title = "Physical Activity",
-        description = "Gates scans to movement so stationary phones use near-zero battery.",
-        requiredForCore = true
+    BACKGROUND_LOCATION(
+        title = "Background Location",
+        description = "Recommended: set to \"Allow all the time\" for screen-off switching.",
+        requiredForCore = false
     ),
     BATTERY_OPTIMIZATION(
         title = "Unrestricted Battery",
-        description = "Prevents Android from freezing geofence & motion triggers.",
-        requiredForCore = true
+        description = "Recommended: stops Android from pausing background checks.",
+        requiredForCore = false
+    ),
+    ACTIVITY_RECOGNITION(
+        title = "Physical Activity",
+        description = "Optional: improves short 4–10 step walk detection between rooms.",
+        requiredForCore = false
     ),
     AUTO_START(
         title = "AutoStart & Background",
-        description = "Recommended on Xiaomi, OnePlus, Oppo, Vivo & Samsung phones.",
+        description = "Optional: helpful on Xiaomi, OnePlus, Oppo, Vivo & Samsung phones.",
         requiredForCore = false
     ),
     POST_NOTIFICATIONS(
         title = "Notifications",
-        description = "Shows helpful status alerts during room transitions.",
+        description = "Optional: shows status alerts during room transitions.",
         requiredForCore = false
     )
 }
@@ -92,11 +92,20 @@ data class PermissionStateSnapshot(
     val requiredKeys: List<PermissionKey>
         get() = PermissionKey.entries.filter { it.requiredForCore }
 
+    val optionalKeys: List<PermissionKey>
+        get() = PermissionKey.entries.filterNot { it.requiredForCore }
+
     val requiredGrantedCount: Int
         get() = requiredKeys.count { isGranted(it) }
 
     val requiredTotalCount: Int
         get() = requiredKeys.size
+
+    val optionalGrantedCount: Int
+        get() = optionalKeys.count { isGranted(it) }
+
+    val optionalTotalCount: Int
+        get() = optionalKeys.size
 
     val missingRequired: List<PermissionKey>
         get() = requiredKeys.filterNot { isGranted(it) }
