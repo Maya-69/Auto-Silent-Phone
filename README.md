@@ -12,7 +12,8 @@
   <img src="https://img.shields.io/badge/Android-15%2B-1A1D26?style=for-the-badge&logo=android&logoColor=0F9D76" height="28" alt="Android 15+" />
   <img src="https://img.shields.io/badge/Kotlin-2.2-1A1D26?style=for-the-badge&logo=kotlin&logoColor=FF7A28" height="28" alt="Kotlin 2.2" />
   <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-1A1D26?style=for-the-badge&logo=jetpackcompose&logoColor=0F9D76" height="28" alt="Jetpack Compose" />
-  <img src="https://img.shields.io/badge/Release-v0.1.0-1A1D26?style=for-the-badge" height="28" alt="Latest release v0.1.0" />
+  <img src="https://img.shields.io/badge/Release-v0.2.0-1A1D26?style=for-the-badge" height="28" alt="Latest release v0.2.0" />
+  <img src="https://img.shields.io/badge/License-MIT-1A1D26?style=for-the-badge" height="28" alt="MIT License" />
   <img src="https://img.shields.io/badge/Privacy-On--Device_Only-1A1D26?style=for-the-badge" height="28" alt="On-device only" />
 </p>
 
@@ -21,7 +22,7 @@
     <img src="https://img.shields.io/badge/Download_APK-FF7A28?style=for-the-badge&logo=android&logoColor=white" height="30" alt="Download APK" />
   </a>
   &nbsp;
-  <a href="https://github.com/Maya-69/Auto-Silent-Phone/releases/tag/v0.1.0">
+  <a href="https://github.com/Maya-69/Auto-Silent-Phone/releases/tag/v0.2.0">
     <img src="https://img.shields.io/badge/Release_Notes_%26_SHA--256-0F9D76?style=for-the-badge&logo=github&logoColor=white" height="30" alt="Release notes and SHA-256" />
   </a>
 </p>
@@ -98,16 +99,16 @@ flowchart LR
 
 ## Install
 
-Download the signed **Android 15+** APK from the [download page](https://maya-69.github.io/Auto-Silent-Phone/) or directly from [Release v0.1.0](https://github.com/Maya-69/Auto-Silent-Phone/releases/tag/v0.1.0), and verify its checksum:
+Download the signed **Android 15+** APK from the [download page](https://maya-69.github.io/Auto-Silent-Phone/) or directly from [Release v0.2.0](https://github.com/Maya-69/Auto-Silent-Phone/releases/tag/v0.2.0), and verify its checksum:
 
 ```powershell
 # Windows
-certutil -hashfile ShutUp-v0.1.0.apk SHA256
+certutil -hashfile ShutUp-v0.2.0.apk SHA256
 ```
 
 ```bash
 # macOS / Linux
-sha256sum ShutUp-v0.1.0.apk
+sha256sum ShutUp-v0.2.0.apk
 ```
 
 > **Switching from an earlier debug build?** Uninstall the old copy once before installing the signed release APK. Future signed releases update cleanly in place.
@@ -143,4 +144,4 @@ sha256sum ShutUp-v0.1.0.apk
 
 ## License
 
-No `LICENSE` file has been added to this repository yet. All rights remain with the author unless a license is published.
+Licensed under the [MIT License](LICENSE) — © 2026 Mayuresh Sawant. Free to use, modify, and distribute.
