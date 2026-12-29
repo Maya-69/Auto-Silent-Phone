@@ -71,6 +71,7 @@ fun SettingsScreen(
     onOpenAutoStart: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onOpenDeveloperSettings: () -> Unit,
+    onReplayTutorial: () -> Unit = {},
     onShowMessage: (String) -> Unit
 ) {
     val p = LocalShutUpPalette.current
@@ -284,6 +285,22 @@ fun SettingsScreen(
                     )
                 },
                 onClick = { onToggleDarkMode(!darkModeEnabled) }
+            )
+            HairlineDivider()
+            SettingsRowItem(
+                title = "Replay Quick Tutorial",
+                subtitle = "Short walkthrough of marking locations, rooms & default modes",
+                iconRes = R.drawable.ic_arrow_up_right,
+                badgeColor = p.accent,
+                badgeIconTint = p.onAccent,
+                trailing = {
+                    StatusPill(
+                        text = "Replay",
+                        containerColor = p.accentSoft,
+                        contentColor = p.accent
+                    )
+                },
+                onClick = onReplayTutorial
             )
             HairlineDivider()
             SettingsRowItem(

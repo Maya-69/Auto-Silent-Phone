@@ -48,6 +48,7 @@ import com.example.shutup.ui.navigation.AppTab
 import com.example.shutup.ui.navigation.QuickAddLocationSheet
 import com.example.shutup.ui.navigation.ShutUpBottomBar
 import com.example.shutup.ui.onboarding.OnboardingFlowScreen
+import com.example.shutup.ui.onboarding.QuickTutorialOverlay
 import com.example.shutup.ui.rooms.RoomsScreen
 import com.example.shutup.ui.settings.SettingsScreen
 import com.example.shutup.ui.theme.BrandOrange
@@ -120,6 +121,9 @@ fun ShutUpApp(
     }
     var onboardingDone by rememberSaveable {
         mutableStateOf(onboardingStore.onboardingCompleted)
+    }
+    var showTutorialOverlay by rememberSaveable {
+        mutableStateOf(onboardingStore.onboardingCompleted && !onboardingStore.tutorialCompleted)
     }
     var showPermissionsOverlay by rememberSaveable { mutableStateOf(false) }
     var showMarkLocationOverlay by rememberSaveable { mutableStateOf(false) }
@@ -211,6 +215,9 @@ fun ShutUpApp(
                     onComplete = {
                         onboardingStore.onboardingCompleted = true
                         onboardingDone = true
+                        if (!onboardingStore.tutorialCompleted) {
+                            showTutorialOverlay = true
+                        }
                         refreshPermissions()
                     }
                 )
@@ -504,6 +511,10 @@ fun ShutUpApp(
                                         showMessage("Enable Developer Options to toggle Wi-Fi scan throttling.")
                                     }
                                 },
+                                onReplayTutorial = {
+                                    currentTab = AppTab.HOME
+                                    showTutorialOverlay = true
+                                },
                                 onShowMessage = ::showMessage
                             )
                         }
@@ -514,6 +525,19 @@ fun ShutUpApp(
                             onAddClick = { showAddSheet = true },
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
+
+                        if (showTutorialOverlay) {
+                            QuickTutorialOverlay(
+                                onFinish = {
+                                    onboardingStore.tutorialCompleted = true
+                                    showTutorialOverlay = false
+                                },
+                                onSkip = {
+                                    onboardingStore.tutorialCompleted = true
+                                    showTutorialOverlay = false
+                                }
+                            )
+                        }
                     }
                 }
 

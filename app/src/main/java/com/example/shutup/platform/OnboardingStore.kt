@@ -30,6 +30,10 @@ class OnboardingStore(context: Context) {
         get() = prefs.getBoolean(KEY_DARK_MODE_ENABLED, false)
         set(value) = prefs.edit { putBoolean(KEY_DARK_MODE_ENABLED, value) }
 
+    var tutorialCompleted: Boolean
+        get() = prefs.getBoolean(KEY_TUTORIAL_COMPLETED, false)
+        set(value) = prefs.edit { putBoolean(KEY_TUTORIAL_COMPLETED, value) }
+
     private companion object {
         const val PREFS_NAME = "shutup_onboarding_prefs"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
@@ -37,5 +41,6 @@ class OnboardingStore(context: Context) {
         const val KEY_DEFAULT_QUIET_MODE = "default_quiet_mode"
         const val KEY_MANUAL_OVERRIDE_ENABLED = "manual_override_enabled"
         const val KEY_DARK_MODE_ENABLED = "dark_mode_enabled"
+        const val KEY_TUTORIAL_COMPLETED = "tutorial_completed"
     }
 }
