@@ -9,20 +9,20 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Android-15%2B-1A1D26?style=for-the-badge&logo=android&logoColor=0F9D76" alt="Android 15+" />
-  <img src="https://img.shields.io/badge/Kotlin-2.2-1A1D26?style=for-the-badge&logo=kotlin&logoColor=FF7A28" alt="Kotlin 2.2" />
-  <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-1A1D26?style=for-the-badge&logo=jetpackcompose&logoColor=0F9D76" alt="Jetpack Compose" />
-  <img src="https://img.shields.io/badge/Release-v0.1.0-1A1D26?style=for-the-badge" alt="Latest release v0.1.0" />
-  <img src="https://img.shields.io/badge/Privacy-On--Device_Only-1A1D26?style=for-the-badge" alt="On-device only" />
+  <img src="https://img.shields.io/badge/Android-15%2B-1A1D26?style=for-the-badge&logo=android&logoColor=0F9D76" height="28" alt="Android 15+" />
+  <img src="https://img.shields.io/badge/Kotlin-2.2-1A1D26?style=for-the-badge&logo=kotlin&logoColor=FF7A28" height="28" alt="Kotlin 2.2" />
+  <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-1A1D26?style=for-the-badge&logo=jetpackcompose&logoColor=0F9D76" height="28" alt="Jetpack Compose" />
+  <img src="https://img.shields.io/badge/Release-v0.1.0-1A1D26?style=for-the-badge" height="28" alt="Latest release v0.1.0" />
+  <img src="https://img.shields.io/badge/Privacy-On--Device_Only-1A1D26?style=for-the-badge" height="28" alt="On-device only" />
 </p>
 
 <p align="center">
   <a href="https://maya-69.github.io/Auto-Silent-Phone/">
-    <img src="https://img.shields.io/badge/Download_APK-FF7A28?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
+    <img src="https://img.shields.io/badge/Download_APK-FF7A28?style=for-the-badge&logo=android&logoColor=white" height="30" alt="Download APK" />
   </a>
   &nbsp;
   <a href="https://github.com/Maya-69/Auto-Silent-Phone/releases/tag/v0.1.0">
-    <img src="https://img.shields.io/badge/Release_Notes_%26_SHA--256-0F9D76?style=for-the-badge&logo=github&logoColor=white" alt="Release notes and SHA-256" />
+    <img src="https://img.shields.io/badge/Release_Notes_%26_SHA--256-0F9D76?style=for-the-badge&logo=github&logoColor=white" height="30" alt="Release notes and SHA-256" />
   </a>
 </p>
 
